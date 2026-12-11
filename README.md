@@ -41,7 +41,17 @@ Calling `POST /api/send-push` (server-to-server only): `Authorization: Bearer <P
 
 ## Still requires external configuration / real-device testing
 
-- **Push delivery trigger**: nothing calls `/api/send-push` automatically yet — wire it from a Supabase Database Webhook (on `messages` INSERT) or an Edge Function; templates are a follow-up.
-- **TURN for calls**: ICE config is STUN-only; restrictive NATs need TURN credentials injected into `rtcConfig` in the inline module in `src/index.html`.
+- **Push delivery trigger**: included in the SQL (section 9) — a `messages` INSERT trigger posts to `/api/send-push` via pg_net. One-time setup: Supabase Dashboard → Project Settings → Vault → add secrets `push_webhook_url` (https://YOUR-DOMAIN/api/send-push) and `push_webhook_secret` (same value as `PUSH_SECRET`). Until set, it is a silent no-op.
+- **TURN for calls**: ICE config ships several public STUN servers and accepts a `window.ECON_ICE_SERVERS` override; restrictive NATs still need TURN credentials for guaranteed connectivity.
 - **Real-device tests**: WebRTC calls, push on Android Chrome/iOS Safari, PWA install, realtime under poor networks were not testable from the dev machine.
 - **Live Supabase run**: the SQL was grammar-validated locally but not executed against the live project — run it in the SQL Editor and smoke-test sign-up, messaging, reactions, and file uploads afterwards.
+- **Re-run required**: run the updated `supabase_complete_schema.sql` once in the SQL Editor (adds `conversations.avatar_path` for group photos and the push trigger; idempotent, deletes nothing).
+
+## Chat flows (December 2026)
+
+- Reactions: tap React on a message → emoji popover (❤️ 👍 😂 😮 😢 🙏) anchored to the bubble; tap the same emoji again to remove it.
+- Forward: tap Forward → picker modal listing your chats and friends (searchable); choose a friend with no chat yet and a DM opens automatically.
+- Groups: WhatsApp-style create/edit modals (photo, name, description, friend checklist). The group info panel shows members with roles; admins can edit, add, and remove members. Full group page at `#/group/<id>`.
+- Notifications: prompted once after sign-in (re-asks after 7 days if dismissed); foreground messages show a rich toast, background tabs get a system notification, closed apps get Web Push.
+- Calls: voice/video with screen sharing (Share screen button), tuned senders (2.5 Mbps/30fps, VP8-first), multi-STUN ICE with optional `window.ECON_ICE_SERVERS` TURN override.
+- Responsive: single-column full-width layout on phone/tablet (≤860px), two columns on small laptops, three columns on desktop; info panel becomes an overlay drawer ≤1180px.

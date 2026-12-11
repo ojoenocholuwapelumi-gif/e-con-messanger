@@ -700,7 +700,7 @@
       var initial = (title || 'G').trim().slice(0, 1).toUpperCase();
       var body =
         '<section class="econ-profile-hero econ-group-hero" style="background:radial-gradient(320px 180px at 90% 0%,rgba(34,211,238,.14),transparent 60%),linear-gradient(135deg,color-mix(in srgb,var(--accent) 15%,var(--panel)),var(--panel))">' +
-          '<div class="avatar" style="border-radius:24px">' + E(initial) + '</div>' +
+          '<div class="avatar" style="border-radius:24px" data-group-avatar' + (conv.avatar_path ? ' data-group-path="' + E(conv.avatar_path) + '"' : '') + '>' + E(initial) + '</div>' +
           '<div class="econ-profile-meta">' +
             '<h2>' + E(title) + '</h2>' +
             '<div class="handle">Group conversation</div>' +
@@ -732,10 +732,11 @@
               '<small><span class="presence-dot' + (online ? ' online' : '') + '" data-presence-dot="' + E(m.user_id) + '" style="position:static;display:inline-block;margin-right:5px;border-width:0;width:7px;height:7px"></span>' +
               (online ? 'Online' : 'Offline') + (p.username ? ' · @' + E(p.username) : '') + '</small></div>' +
               (role ? '<span class="econ-role-badge">' + E(role) + '</span>' : '') +
+              ((isAdmin && m.user_id !== me.id && role !== 'owner') ? '<button class="econ-btn" type="button" data-group-remove="' + E(m.user_id) + '" data-group-remove-name="' + E(p.display_name || p.username || 'this member') + '" style="margin-left:auto;padding:5px 10px">Remove</button>' : '') +
             '</div>';
           }).join('') + '</div>' +
           '<div class="econ-hero-actions"><button class="econ-btn" type="button" data-group-add>Add members</button>' +
-          (isAdmin ? '<button class="econ-btn" type="button" data-group-admin>Admin tools</button>' : '') + '</div>' +
+          (isAdmin ? '<button class="econ-btn" type="button" data-group-admin>Edit group</button>' : '') + '</div>' +
           '<div data-group-add-panel style="margin-top:12px"></div>' +
         '</div>' +
         '<div class="econ-card"><div class="econ-section-title" style="padding-top:0">Group details</div>' +
@@ -747,6 +748,12 @@
         '</div>';
       pageShell(page, 'Group information', members.length + ' members', body);
       page.classList.remove('hidden');
+      var gAv = page.querySelector('[data-group-avatar]');
+      if (gAv && gAv.dataset.groupPath && sb.storage) {
+        sb.storage.from('chat-media').createSignedUrl(gAv.dataset.groupPath, 3600).then(function (r) {
+          if (r && r.data && r.data.signedUrl) gAv.innerHTML = '<img src="' + E(r.data.signedUrl) + '" alt="">';
+        }).catch(function () {});
+      }
       var countEl = page.querySelector('[data-group-online-count]');
       if (countEl) countEl._memberIds = ids;
       page.querySelector('[data-group-message]').addEventListener('click', function () {
@@ -764,44 +771,20 @@
       });
       var addBtn = page.querySelector('[data-group-add]');
       if (addBtn) addBtn.addEventListener('click', function () { openAddMembers(page, id, members, byId); });
-      var adminBtn = page.querySelector('[data-group-admin]');
-      if (adminBtn) adminBtn.addEventListener('click', async function () {
-        var choice = prompt('Admin tools:\n1. Rename group\n2. Edit group description\n3. Remove a member\nEnter a number:');
-        if (!choice) return;
-        choice = choice.trim();
-        if (choice === '1') {
-          var nt = prompt('New group name (2-60 characters):', title);
-          if (!nt || nt.trim().length < 2 || nt.trim().length > 60) { toast('Group name must be 2-60 characters.'); return; }
-          var r1 = await sb.from('conversations').update({ title: nt.trim() }).eq('id', id).select('id');
-          if (r1.error || !r1.data || !r1.data.length) { toast('Could not rename group: ' + ((r1.error && r1.error.message) || 'not authorized')); return; }
-          toast('Group renamed.');
-          if (typeof W.loadChats === 'function') W.loadChats().catch(function () {});
-          renderGroup(id);
-        } else if (choice === '2') {
-          var nd = prompt('Group description (max 500 characters):', conv.description || '');
-          if (nd === null || nd.length > 500) { toast('Description must be 500 characters or fewer.'); return; }
-          var r2 = await sb.from('conversations').update({ description: nd.trim() }).eq('id', id).select('id');
-          if (r2.error || !r2.data || !r2.data.length) { toast('Could not update description: ' + ((r2.error && r2.error.message) || 'not authorized')); return; }
-          toast('Description updated.');
-          renderGroup(id);
-        } else if (choice === '3') {
-          var others = members.filter(function (m) { return m.user_id !== me.id; });
-          if (!others.length) { toast('No other members to remove.'); return; }
-          var list = others.map(function (m, i) { var p = m._p || {}; return (i + 1) + '. ' + (p.display_name || p.username || 'Member'); }).join('\n');
-          var raw = prompt('Remove which member?\n' + list + '\nEnter a number:');
-          if (!raw) return;
-          var target = others[parseInt(raw, 10) - 1];
-          if (!target) { toast('Invalid choice.'); return; }
-          var tp = target._p || {};
-          if (!confirm('Remove ' + (tp.display_name || tp.username || 'this member') + ' from the group?')) return;
-          var r3 = await sb.from('conversation_members').delete().eq('conversation_id', id).eq('user_id', target.user_id).select('user_id');
-          if (r3.error || !r3.data || !r3.data.length) { toast('Could not remove member: ' + ((r3.error && r3.error.message) || 'not authorized')); return; }
+      page.querySelectorAll('[data-group-remove]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          if (!confirm('Remove ' + btn.dataset.groupRemoveName + ' from the group?')) return;
+          var r = await sb.from('conversation_members').delete().eq('conversation_id', id).eq('user_id', btn.dataset.groupRemove).select('user_id');
+          if (r.error || !r.data || !r.data.length) { toast('Could not remove member: ' + ((r.error && r.error.message) || 'not authorized')); return; }
           toast('Member removed.');
           if (typeof W.loadChats === 'function') W.loadChats().catch(function () {});
           renderGroup(id);
-        } else {
-          toast('Choose 1, 2 or 3.');
-        }
+        });
+      });
+      var adminBtn = page.querySelector('[data-group-admin]');
+      if (adminBtn) adminBtn.addEventListener('click', function () {
+        if (W.EconGroups && W.EconGroups.openEdit) W.EconGroups.openEdit(id, function () { if (typeof W.loadChats === 'function') W.loadChats().catch(function () {}); renderGroup(id); });
+        else toast('Group editor is unavailable right now.');
       });
       var searchForm = page.querySelector('[data-group-search]');
       if (searchForm) searchForm.addEventListener('submit', async function (e) {

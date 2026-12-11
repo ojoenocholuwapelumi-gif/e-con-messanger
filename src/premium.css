@@ -1488,4 +1488,139 @@ html[data-motion="reduced"] .bubble,html[data-motion="reduced"] .modal,html[data
   .bubble{max-width:78%}
 }
 
+/* ============================================================
+   Light-mode contrast corrections + desktop WA proportions
+   ============================================================ */
+:root[data-theme="light"] .status{color:#c2273f}
+:root[data-theme="light"] .success{color:#137a3f}
+:root[data-theme="light"] .econ-offline-bar{background:rgba(255,107,129,.14);color:#b4233a}
+:root[data-theme="light"] .econ-offline-bar button{color:#b4233a}
+:root[data-theme="light"] .econ-bottom-nav{background:rgba(255,255,255,.94)}
+:root[data-theme="light"] .econ-page header{background:rgba(255,255,255,.88)}
+:root[data-theme="light"] .logout{color:#d92d43}
+:root[data-theme="light"] [data-settings-logout]{color:#d92d43 !important}
+:root[data-theme="light"] .econ-btn.danger{color:#d92d43;border-color:rgba(217,45,67,.35)}
+:root[data-theme="light"] .econ-react-btn.liked{color:#d92d43;background:rgba(217,45,67,.1);border-color:rgba(217,45,67,.35)}
+:root[data-theme="light"] .presence-pill.online{color:#0f9d6f;border-color:rgba(15,157,111,.35)}
+:root[data-theme="light"] .econ-connection-pill.online{color:#0f9d6f;background:rgba(15,157,111,.12);border-color:rgba(15,157,111,.3)}
+:root[data-theme="light"] .bubble.mine .msg-action-btn{color:#46606e}
+:root[data-theme="light"] .bubble.mine .msg-action-btn:hover{background:rgba(0,104,87,.14);color:#0b3d33}
+
+/* Desktop (laptop) WhatsApp Web proportions */
+#app{grid-template-columns:400px minmax(0,1fr) 340px}
+#app.info-closed{grid-template-columns:400px minmax(0,1fr)}
+@media (max-width:1280px){
+  #app{grid-template-columns:360px minmax(0,1fr) 320px}
+  #app.info-closed{grid-template-columns:360px minmax(0,1fr)}
+}
+@media (max-width:1180px){
+  #app{grid-template-columns:340px minmax(0,1fr)}
+  #app.info-closed{grid-template-columns:340px minmax(0,1fr)}
+}
+.chat-item .meta-top strong{font-size:16px;font-weight:600}
+.chat-item .preview-text{font-size:13.5px}
+.chat-head-meta strong{font-size:16px}
+.bubble{max-width:min(65%,720px)}
+@media (max-width:860px){.bubble{max-width:84%}}
+
+/* ---- Light-mode outgoing bubble text (was near-white on pale green) ---- */
+.bubble.mine .reply-quote{color:rgba(255,255,255,.78)}
+:root[data-theme="light"] .bubble.mine .msg-body{color:#111b21}
+:root[data-theme="light"] .bubble.mine .shared-file{color:#0b3d33;background:rgba(0,104,87,.12)}
+:root[data-theme="light"] .bubble.mine .msg-ticks.read{color:#0a7cc4}
+:root[data-theme="light"] .bubble.mine .reply-quote{color:#2f4a3c;background:rgba(0,104,87,.10)}
+
+/* ---- Sidebar bottom: compact 2-col utility grid + slim sign-out ---- */
+.side-bottom{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 14px}
+.sb-ico{width:16px;height:16px;flex:0 0 16px}
+.side-bottom .small-btn{width:auto;justify-content:center;padding:9px 8px;font-size:12px;border-radius:10px;white-space:nowrap}
+.side-bottom .small-btn span{overflow:hidden;text-overflow:ellipsis}
+.side-bottom .small-btn:hover{transform:none}
+.side-bottom .logout{
+  grid-column:1/-1;width:auto;justify-content:center;height:auto;
+  padding:8px 12px;font-size:12.5px;border-radius:10px;
+  background:transparent;border:1px solid rgba(217,45,67,.28);color:#ff8fa0;
+}
+.side-bottom .logout:hover{background:rgba(217,45,67,.10);transform:none}
+:root[data-theme="light"] .side-bottom .logout{color:#c2273f;border-color:rgba(194,39,63,.3)}
+:root[data-theme="light"] .side-bottom .logout:hover{background:rgba(194,39,63,.07)}
+
+/* Touch devices: message actions (Reply/React/Forward) always visible, bigger tap targets */
+@media (hover:none){
+  .msg-actions{opacity:1}
+  .msg-action-btn{padding:6px 10px;font-size:12px}
+}
+
+/* ---- Reaction popover, forward/group pickers, share state ---- */
+.bubble{position:relative}
+.reaction-pop{
+  position:absolute;bottom:calc(100% + 6px);right:6px;z-index:40;
+  display:flex;gap:2px;background:var(--panel);border:1px solid var(--line2);
+  border-radius:999px;padding:5px;box-shadow:var(--shadow);
+}
+.bubble:not(.mine) .reaction-pop{left:6px;right:auto}
+.reaction-pop-btn{
+  width:36px;height:36px;border-radius:50%;border:0;background:transparent;
+  font-size:19px;line-height:1;cursor:pointer;display:grid;place-items:center;
+  transition:transform .12s ease,background .12s ease;
+}
+.reaction-pop-btn:hover{transform:scale(1.18);background:var(--panel2)}
+.reaction-pop-btn.active{background:rgba(0,168,132,.18);box-shadow:inset 0 0 0 2px var(--wa-green)}
+.app-picker-modal{width:min(480px,100%)}
+.app-picker-body{display:flex;flex-direction:column;gap:10px}
+.picker-preview{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--muted)}
+.picker-list{display:flex;flex-direction:column;max-height:46vh;overflow:auto}
+.picker-sect{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--muted);padding:12px 8px 4px}
+.picker-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:9px 8px;border-radius:12px;cursor:pointer;font:inherit}
+.picker-item:hover{background:var(--panel2)}
+.picker-ico{width:44px;height:44px;flex:0 0 44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#00b894,#008069);color:#fff;font-weight:700;font-size:16px}
+.picker-av{width:44px;height:44px;flex:0 0 44px}
+.picker-meta{min-width:0;display:flex;flex-direction:column}
+.picker-meta strong{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker-meta small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.group-form-top{display:flex;justify-content:center;padding:4px 0 2px}
+.group-form-avatar{
+  width:88px;height:88px;border-radius:50%;border:2px dashed var(--line2);
+  background:var(--panel2);color:var(--wa-green-dark);font-size:30px;font-weight:800;
+  cursor:pointer;display:grid;place-items:center;overflow:hidden;padding:0;
+}
+:root[data-theme="dark"] .group-form-avatar{color:var(--wa-green)}
+.group-form-avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.friends-checklist{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:6px;background:var(--panel2)}
+.friend-check-row{display:flex;align-items:center;gap:11px;padding:8px;border-radius:10px;cursor:pointer;color:var(--text)}
+.friend-check-row:hover{background:var(--panel3)}
+.friend-check-row .avatar{width:40px;height:40px;flex:0 0 40px}
+.friend-check-row input{margin-left:auto;width:18px;height:18px;accent-color:var(--wa-green);flex:0 0 auto}
+.muted-small{font-size:12px;color:var(--muted);min-height:15px}
+.info-member-remove{margin-left:auto;background:none;border:1px solid rgba(255,138,160,.4);color:#ff8fa0;border-radius:999px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;flex:0 0 auto}
+.info-member-remove:hover{background:rgba(217,45,67,.12)}
+:root[data-theme="light"] .info-member-remove{color:#c2273f;border-color:rgba(194,39,63,.35)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.call-btn.active{background:rgba(0,168,132,.2);border-color:rgba(0,168,132,.55);color:#3ddc97}
+:root[data-theme="light"] .call-btn.active{color:#006e57}
+
+/* ============================================================
+   Responsive normalization — final authority (must stay last)
+   Fixes phone/tablet: the <=1180px two-column rule above was
+   overriding the <=860px single-column layout, squeezing the
+   sidebar/chat into a fixed 340px column on small screens.
+   ============================================================ */
+@media (max-width:1180px){
+  #app,#app.info-closed{grid-template-columns:340px minmax(0,1fr)}
+  #infoPanel{display:none}
+  #app.show-info #infoPanel{
+    display:flex;position:fixed;top:0;right:0;bottom:0;
+    width:min(360px,92vw);z-index:120;
+    box-shadow:-14px 0 36px rgba(0,0,0,.38);
+  }
+}
+@media (max-width:860px){
+  #app,#app.info-closed{grid-template-columns:minmax(0,1fr)}
+  .sidebar{display:flex;width:100%}
+  #app.mobile-chat .sidebar{display:none}
+  .chat{display:none}
+  #app.mobile-chat .chat{display:flex}
+  #app.show-info #infoPanel{width:min(360px,100vw)}
+}
+
 

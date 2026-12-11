@@ -226,6 +226,9 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
         <div id="friendRequests" class="friend-list"><div class="note">No pending requests.</div></div>
         <div class="section-label">YOUR FRIENDS</div>
         <div id="friendsList" class="friend-list"><div class="note">Add people to your friends.</div></div>
+        <div class="section-label hidden" id="suggestionsLabel">PEOPLE YOU MAY KNOW</div>
+        <div id="suggestedFriends" class="friend-list sugg-list"></div>
+        <button id="suggestionsMore" class="sugg-more hidden" type="button">Show more</button>
         <div class="section-label">CONVERSATIONS</div>
         <div id="chats" class="chats"><div class="note">Loading conversations...</div></div>
       </div>
@@ -239,10 +242,10 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
       </div>
     </div>
     <div class="side-bottom">
-      <button class="small-btn" id="installAppBtn" type="button">Download E-CON app</button>
-      <button class="small-btn" id="pushEnableBtn" type="button">Enable notifications</button>
-      <button class="small-btn" id="settingsBtn" type="button">Profile &amp; settings</button>
-      <button class="small-btn" id="shareBtn" type="button">Share E-CON</button>
+      <button class="small-btn" id="installAppBtn" type="button">Download app</button>
+      <button class="small-btn" id="pushEnableBtn" type="button">Notifications</button>
+      <button class="small-btn" id="settingsBtn" type="button">Settings</button>
+      <button class="small-btn" id="shareBtn" type="button">Share</button>
       <button class="logout" id="logout" type="button">Sign out</button>
     </div>
   </aside>
@@ -334,6 +337,13 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
         <div class="info-section-title">About</div>
         <p id="infoBio" class="info-bio">No bio available.</p>
       </div>
+      <div class="info-section hidden" id="infoGroupSection">
+        <div class="info-section-title">Group members <span id="infoMemberCount"></span></div>
+        <div id="infoMembers" class="info-members"></div>
+        <button class="info-action hidden" id="infoEditGroupBtn" type="button">Edit group</button>
+        <button class="info-action hidden" id="infoAddMembersBtn" type="button">Add members</button>
+        <button class="info-action" id="infoGroupPageBtn" type="button">Open group page</button>
+      </div>
     </div>
   </aside>
 </section>
@@ -351,6 +361,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
   <div class="call-actions">
     <button class="call-btn" id="callMuteBtn" type="button">Mute</button>
     <button class="call-btn" id="callCamBtn" type="button">Camera off</button>
+    <button class="call-btn" id="callShareBtn" type="button">Share screen</button>
     <button class="call-btn danger" id="callEndBtn" type="button">End call</button>
   </div>
 </div></div>
@@ -413,11 +424,34 @@ function withTimeout(promise, ms, label='Operation'){
 }
 function safe(fn, label){ return Promise.resolve().then(fn).catch(e=>{ console.warn(label||'Noncritical error', e); }); }
 let user=null,profile=null,signup=false,activeId=null,activePerson=null,channel=null,searchTimer=null,pendingAvatar=null;
-let friendRows=[],globalMessagesChannel=null,friendEventsChannel=null,toastTimer=null;
+let friendRows=[],globalMessagesChannel=null,friendEventsChannel=null,toastTimer=null,newProfilesChannel=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>(s||'E').trim().slice(0,1).toUpperCase();
 function avatarMarkup(p){return p?.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc(initials(p?.display_name||p?.username));}
-function setAvatar(el,p){el.innerHTML=avatarMarkup(p);}
+const groupAvatarCache=new Map();
+function groupAvatarSignedUrl(path){
+  if(!path||!supabase) return Promise.resolve(null);
+  if(groupAvatarCache.has(path)) return groupAvatarCache.get(path);
+  const p=(async()=>{ try{ const {data,error}=await supabase.storage.from('chat-media').createSignedUrl(path,60*60); return error?null:data.signedUrl; }catch(_){ return null; } })();
+  groupAvatarCache.set(path,p); return p;
+}
+function hydrateGroupAvatars(root){
+  const scope=root||document;
+  scope.querySelectorAll('[data-group-path]').forEach(el=>{
+    const path=el.dataset.groupPath; if(!path) return;
+    groupAvatarSignedUrl(path).then(u=>{ if(u&&el.isConnected&&el.dataset.groupPath===path&&!el.querySelector('img')) el.innerHTML='<img src="'+esc(u)+'" alt="">'; }).catch(()=>{});
+  });
+}
+function setAvatar(el,p){
+  if(p?.avatar_path&&!p.avatar_url){
+    el.dataset.groupPath=p.avatar_path;
+    el.innerHTML=esc(initials(p.display_name||p.username));
+    groupAvatarSignedUrl(p.avatar_path).then(u=>{ if(u&&el.isConnected&&el.dataset.groupPath===p.avatar_path) el.innerHTML='<img src="'+esc(u)+'" alt="">'; }).catch(()=>{});
+    return;
+  }
+  delete el.dataset.groupPath;
+  el.innerHTML=avatarMarkup(p);
+}
 function authMode(){signup=!signup;$('nameFields').classList.toggle('hidden',!signup);$('submitAuth').textContent=signup?'Create account':'Sign in';$('submitAuth').disabled=false;$('toggleAuth').textContent=signup?'I already have an account':'Create an account';$('authStatus').textContent='';}
 $('toggleAuth').onclick=authMode;
 $('authForm').onsubmit=async e=>{
@@ -484,7 +518,7 @@ $('logout').onclick=()=>supabase.auth.signOut();
 $('forgotPw')?.addEventListener('click', async ()=>{ const st=$('authStatus'); if(!supabase){ st.textContent='Still loading — try again in a moment.'; return; } const email=$('email').value.trim(); if(!email){ st.textContent='Enter your email above, then tap Forgot password.'; return; } st.textContent='Sending password reset email…'; try{ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'}); st.textContent=error?error.message:'Password reset email sent. Check your inbox, then set a new password.'; }catch(e){ st.textContent=e.message||'Could not send reset email.'; } });
 function archivedIds(){ try{ return new Set(JSON.parse(localStorage.getItem('econ-archived')||'[]')); }catch(_){ return new Set(); } }
 function setArchived(id,on){ try{ const s=archivedIds(); if(on) s.add(id); else s.delete(id); localStorage.setItem('econ-archived', JSON.stringify([...s])); }catch(_){} }
-function bindAuthHandlers(){ if(!supabase || window.__econAuthBound) return; window.__econAuthBound=true; supabase.auth.onAuthStateChange((event,session)=>{ if(event==='PASSWORD_RECOVERY'){ const np=prompt('Enter a new password (minimum 6 characters):'); if(np&&np.length>=6){ supabase.auth.updateUser({password:np}).then(({error})=>{ alert(error?error.message:'Password updated. You are now signed in.'); }).catch(e=>alert(e.message)); } else if(np){ alert('Password must be at least 6 characters.'); } if(session?.user&&startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on recovery failed',e)); return; } if(session?.user){ if(startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on auth change failed',e)); } else { teardownSession().catch(e=>console.warn('teardown failed',e?.message||e)); startedFor=null; user=null;profile=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden'); } }); }
+function bindAuthHandlers(){ if(!supabase || window.__econAuthBound) return; window.__econAuthBound=true; supabase.auth.onAuthStateChange((event,session)=>{ if(event==='PASSWORD_RECOVERY'){ const _rb=openAppModal('Set a new password'); _rb.innerHTML='<div class="field"><label for="recPw">New password</label><input id="recPw" type="password" autocomplete="new-password" placeholder="Minimum 6 characters"></div><div class="modal-actions"><button type="button" class="primary" id="recPwBtn" style="margin:0;width:auto;padding:12px 20px">Update password</button></div>'; _rb.querySelector('#recPwBtn').onclick=async()=>{ const np=_rb.querySelector('#recPw').value; if(!np||np.length<6){ showToast('Password must be at least 6 characters.'); return; } const {error}=await supabase.auth.updateUser({password:np}); closeAppModal(); if(error) showToast(error.message); else showToast('Password updated. You are now signed in.'); }; if(session?.user&&startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on recovery failed',e)); return; } if(session?.user){ if(startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on auth change failed',e)); } else { teardownSession().catch(e=>console.warn('teardown failed',e?.message||e)); startedFor=null; user=null;profile=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden'); } }); }
 async function legacyStart(u){user=u;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('myName').textContent='Loading profile…';$('myHandle').textContent='';const {data,error}=await withTimeout(supabase.from('profiles').select('*').eq('id',u.id).single(), 10000, 'Profile load');if(error){$('myName').textContent='Profile unavailable. Refresh in a moment.';$('myHandle').textContent='';return;}profile=data;renderMyProfile();await loadChats();}
 function renderMyProfile(){$('myName').textContent=profile.display_name||profile.username;$('myHandle').textContent='@'+profile.username;setAvatar($('myAvatar'),profile);}
 async function legacyLoadChats(){const {data:rows,error}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',user.id);if(error){$('chats').innerHTML='<div class="note">Could not load conversations.</div>';return;}const ids=[...new Set((rows||[]).map(x=>x.conversation_id))];if(!ids.length){$('chats').innerHTML='<div class="note">No conversations yet. Search for someone above.</div>';return;}const {data:convs}=await supabase.from('conversations').select('*').in('id',ids).order('updated_at',{ascending:false});$('chats').innerHTML='';for(const c of convs||[]){const {data:ms}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',c.id);const other=(ms||[]).find(m=>m.user_id!==user.id);let p=null;if(other){const q=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').eq('id',other.user_id).maybeSingle();p=q.data;}const label=p?.display_name||p?.username||c.title||'Conversation';const el=document.createElement('div');el.className='chat-item'+(activeId===c.id?' active':'');el.innerHTML='<div class="avatar">'+avatarMarkup(c.is_group?{display_name:label}:(p||{display_name:label}))+'</div><div class="meta"><strong>'+esc(label)+'</strong><small>'+(c.is_group?'Group conversation':'@'+esc(p?.username||'direct chat'))+'</small></div>';el.onclick=()=>openChat(c.id,c.is_group?{display_name:label,username:'',is_group:true}:(p||{display_name:label,username:''}));$('chats').append(el);}}
@@ -620,7 +654,7 @@ async function renderMessage(m,opts){
   const actions=document.createElement('div'); actions.className='msg-actions';
   const mkBtn=(label,title,fn)=>{ const b=document.createElement('button'); b.type='button'; b.className='msg-action-btn'; b.textContent=label; b.title=title; b.onclick=fn; return b; };
   actions.append(mkBtn('↩ Reply','Reply to this message',()=>setReply(m)));
-  actions.append(mkBtn('☺ React','React to this message',()=>pickReaction(m)));
+  actions.append(mkBtn('☺ React','React to this message',()=>showReactionPop(m,el)));
   actions.append(mkBtn('↪ Forward','Forward this message',()=>forwardMessage(m)));
   if(m.sender_id===user.id && !m.body?.startsWith('VOICE_NOTE:') && !m.body?.startsWith('ATTACHMENT:')) actions.append(mkBtn('✎ Edit','Edit this message',()=>setEdit(m)));
   el.append(actions);
@@ -656,13 +690,19 @@ function decorateDateSeparators(){
   }
 }
 const REACTION_EMOJIS=['❤️','👍','😂','😮','😢','🙏'];
-async function pickReaction(m){
-  const pick=prompt('React with:\n'+REACTION_EMOJIS.map((e,i)=>(i+1)+'. '+e).join('  ')+'\nEnter a number (or type an emoji):');
-  if(!pick) return;
-  const n=parseInt(pick,10);
-  const emoji=REACTION_EMOJIS[n-1]||pick.trim().slice(0,4);
-  if(!emoji) return;
-  await toggleReaction(m.id,emoji);
+function showReactionPop(m,el){
+  document.querySelectorAll('.reaction-pop').forEach(n=>n.remove());
+  if(!el) return;
+  const pop=document.createElement('div'); pop.className='reaction-pop'; pop.setAttribute('role','menu'); pop.setAttribute('aria-label','Pick a reaction');
+  for(const e of REACTION_EMOJIS){
+    const b=document.createElement('button'); b.type='button'; b.className='reaction-pop-btn'; b.textContent=e; b.dataset.emoji=e; b.title='React with '+e;
+    b.onclick=async ev=>{ ev.stopPropagation(); pop.remove(); await toggleReaction(m.id,e); };
+    pop.append(b);
+  }
+  el.append(pop);
+  if(user){ supabase.from('message_reactions').select('emoji').eq('message_id',m.id).eq('user_id',user.id).then(({data})=>{ for(const r of data||[]){ const b=pop.querySelector('[data-emoji="'+CSS.escape(r.emoji)+'"]'); if(b) b.classList.add('active'); } }).catch(()=>{}); }
+  const close=e=>{ if(!pop.isConnected||!pop.contains(e.target)) pop.remove(); };
+  setTimeout(()=>document.addEventListener('pointerdown',close,{once:true}),0);
 }
 async function toggleReaction(messageId,emoji){
   try{
@@ -698,21 +738,191 @@ async function loadReactionsForVisible(){
   for(const r of data||[]){ if(!byMsg.has(r.message_id)) byMsg.set(r.message_id,[]); byMsg.get(r.message_id).push(r); }
   for(const [mid,rows] of byMsg) paintReactionChips(mid,rows);
 }
+function openAppModal(title){
+  closeAppModal();
+  const back=document.createElement('div'); back.className='modal-backdrop app-picker-backdrop'; back.id='appPickerBackdrop';
+  back.innerHTML='<div class="modal app-picker-modal" role="dialog" aria-modal="true"><div class="modal-head"><h2>'+esc(title)+'</h2><button type="button" class="close" data-app-close aria-label="Close">×</button></div><div class="app-picker-body"></div></div>';
+  document.body.append(back);
+  back.addEventListener('pointerdown',e=>{ if(e.target===back) closeAppModal(); });
+  back.querySelector('[data-app-close]').onclick=()=>closeAppModal();
+  return back.querySelector('.app-picker-body');
+}
+function closeAppModal(){ const b=document.getElementById('appPickerBackdrop'); if(b) b.remove(); }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeAppModal(); });
+function buildForwardBody(m){
+  if(m.body?.startsWith('VOICE_NOTE:')||m.body?.startsWith('ATTACHMENT:')) return m.body;
+  const text=msgText(m);
+  if(!text){ showToast('Nothing to forward.'); return null; }
+  return 'META:'+JSON.stringify({text, forwarded:true});
+}
 async function forwardMessage(m){
   if(!user) return;
-  const items=[...document.querySelectorAll('#chats .chat-item')].map(el=>({id:el.dataset.conversationId,label:(el.querySelector('.econ-title-text')?.textContent||'Chat').trim()})).filter(x=>x.id&&x.id!==activeId);
-  if(!items.length){ showToast('No other conversations to forward to.'); return; }
-  const raw=prompt('Forward this message to:\n'+items.map((x,i)=>(i+1)+'. '+x.label).join('\n')+'\nEnter a number:');
-  if(!raw) return;
-  const target=items[parseInt(raw,10)-1];
-  if(!target){ showToast('Invalid choice.'); return; }
-  let body;
-  if(m.body?.startsWith('VOICE_NOTE:')||m.body?.startsWith('ATTACHMENT:')){ body=m.body; }
-  else { const text=msgText(m); if(!text){ showToast('Nothing to forward.'); return; } body='META:'+JSON.stringify({text, forwarded:true}); }
-  const {error}=await supabase.from('messages').insert({conversation_id:target.id,sender_id:user.id,body});
-  if(error){ showToast('Could not forward: '+error.message); return; }
-  showToast('Message forwarded to '+target.label+'.');
-  await loadChats().catch(()=>{});
+  const body=buildForwardBody(m); if(body===null) return;
+  const convItems=[...document.querySelectorAll('#chats .chat-item')].map(el=>({id:el.dataset.conversationId,label:(el.querySelector('.econ-title-text')?.textContent||'Chat').trim(),personId:el.dataset.personId||''})).filter(x=>x.id&&x.id!==activeId);
+  const chatPersonIds=new Set(convItems.map(x=>x.personId).filter(Boolean));
+  let friends=[];
+  try{ friends=(await acceptedFriendProfiles()).filter(p=>!chatPersonIds.has(p.id)); }catch(_){ friends=[]; }
+  const bodyEl=openAppModal('Forward message');
+  const preview=m.body?.startsWith('VOICE_NOTE:')?'Voice note':m.body?.startsWith('ATTACHMENT:')?'Attachment':msgText(m);
+  bodyEl.innerHTML='<div class="picker-preview">'+esc(String(preview||'').slice(0,140))+'</div><div class="field"><input id="fwdSearch" type="search" placeholder="Search chats and friends" autocomplete="off"></div><div class="picker-list" id="fwdList"></div>';
+  const list=bodyEl.querySelector('#fwdList');
+  const sendTo=async(convId,label)=>{
+    closeAppModal();
+    const {error}=await supabase.from('messages').insert({conversation_id:convId,sender_id:user.id,body});
+    if(error){ showToast('Could not forward: '+error.message); return; }
+    showToast('Message forwarded to '+label+'.');
+    await loadChats().catch(()=>{});
+  };
+  const renderList=q=>{
+    const ql=(q||'').toLowerCase();
+    list.innerHTML='';
+    const chats=convItems.filter(x=>!ql||x.label.toLowerCase().includes(ql));
+    const pals=friends.filter(p=>!ql||((p.display_name||'')+' '+(p.username||'')).toLowerCase().includes(ql));
+    if(chats.length){ const h=document.createElement('div'); h.className='picker-sect'; h.textContent='Chats'; list.append(h); }
+    for(const x of chats){
+      const b=document.createElement('button'); b.type='button'; b.className='picker-item';
+      b.innerHTML='<span class="picker-ico">'+esc(initials(x.label))+'</span><span class="picker-meta"><strong>'+esc(x.label)+'</strong></span>';
+      b.onclick=()=>sendTo(x.id,x.label); list.append(b);
+    }
+    if(pals.length){ const h=document.createElement('div'); h.className='picker-sect'; h.textContent='Friends'; list.append(h); }
+    for(const p of pals){
+      const b=document.createElement('button'); b.type='button'; b.className='picker-item';
+      b.innerHTML='<span class="avatar picker-av">'+avatarMarkup(p)+'</span><span class="picker-meta"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username||'')+'</small></span>';
+      b.onclick=async()=>{ const {data:id,error}=await supabase.rpc('create_direct_conversation',{other_user_id:p.id}); if(error){ showToast('Could not open chat: '+error.message); return; } await sendTo(id,p.display_name||p.username); };
+      list.append(b);
+    }
+    if(!chats.length&&!pals.length) list.innerHTML='<div class="note">No chats or friends found. Add friends first to forward messages to them.</div>';
+  };
+  renderList('');
+  bodyEl.querySelector('#fwdSearch').addEventListener('input',e=>renderList(e.target.value));
+  setTimeout(()=>bodyEl.querySelector('#fwdSearch')?.focus(),60);
+}
+async function acceptedFriendProfiles(){
+  const fIds=[...new Set((friendRows||[]).filter(r=>r.status==='accepted').map(r=>r.sender_id===user.id?r.recipient_id:r.sender_id).filter(Boolean))];
+  if(!fIds.length) return [];
+  const {data}=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').in('id',fIds);
+  return data||[];
+}
+async function openGroupForm(opts={}){
+  if(!user){ showToast('Please sign in again.'); return; }
+  const isEdit=!!opts.editId;
+  let conv=null;
+  if(isEdit){
+    const {data,error}=await supabase.from('conversations').select('*').eq('id',opts.editId).maybeSingle();
+    if(error||!data){ showToast('Could not load this group.'); return; }
+    conv=data;
+  }
+  const bodyEl=openAppModal(isEdit?'Edit group':'Create group');
+  bodyEl.innerHTML=
+    '<div class="group-form-top"><button type="button" class="group-form-avatar" id="gfAvatar" title="Group photo"><span id="gfAvatarTxt">'+esc(initials(conv?.title||'New'))+'</span></button><input type="file" id="gfFile" class="hidden" accept="image/*"></div>'+
+    '<div class="field"><label for="gfTitle">Group name</label><input id="gfTitle" maxlength="60" placeholder="e.g. Weekend Plans" value="'+esc(conv?.title||'')+'"></div>'+
+    '<div class="field"><label for="gfDesc">Description <span class="muted">optional</span></label><textarea id="gfDesc" maxlength="500" rows="2" placeholder="What is this group about?">'+esc(conv?.description||'')+'</textarea></div>'+
+    (isEdit?'':'<div class="field"><label>Add friends</label><input id="gfSearch" type="search" placeholder="Search friends" autocomplete="off"><div class="friends-checklist" id="gfFriends"><div class="note">Loading friends…</div></div><div class="muted-small" id="gfCount"></div></div>')+
+    '<div class="modal-actions"><button type="button" class="small-btn" id="gfCancel">Cancel</button><button type="button" class="primary" id="gfSubmit" style="margin:0;width:auto;padding:12px 20px">'+(isEdit?'Save changes':'Create group')+'</button></div>';
+  let avatarFile=null;
+  const avBtn=bodyEl.querySelector('#gfAvatar'), fileIn=bodyEl.querySelector('#gfFile');
+  if(conv?.avatar_path){ groupAvatarSignedUrl(conv.avatar_path).then(u=>{ if(u) avBtn.innerHTML='<img src="'+esc(u)+'" alt="">'; }).catch(()=>{}); }
+  avBtn.onclick=()=>fileIn.click();
+  fileIn.onchange=()=>{ const f=fileIn.files?.[0]; if(!f) return; if(!f.type.startsWith('image/')){ showToast('Please choose an image file.'); return; } if(f.size>5*1024*1024){ showToast('Group photo must be 5 MB or smaller.'); return; } avatarFile=f; avBtn.innerHTML='<img src="'+URL.createObjectURL(f)+'" alt="">'; };
+  bodyEl.querySelector('#gfCancel').onclick=()=>closeAppModal();
+  const selected=new Set();
+  if(!isEdit){
+    const friends=await acceptedFriendProfiles().catch(()=>[]);
+    const list=bodyEl.querySelector('#gfFriends'), search=bodyEl.querySelector('#gfSearch'), count=bodyEl.querySelector('#gfCount');
+    const renderFriends=q=>{
+      const ql=(q||'').toLowerCase();
+      const rows=friends.filter(p=>!ql||((p.display_name||'')+' '+(p.username||'')).toLowerCase().includes(ql));
+      list.innerHTML=rows.length?'':'<div class="note">'+(friends.length?'No friends match your search.':'No friends yet. Search people above and add friends, then create your group.')+'</div>';
+      for(const p of rows){
+        const lab=document.createElement('label'); lab.className='friend-check-row';
+        lab.innerHTML='<span class="avatar">'+avatarMarkup(p)+'</span><span class="picker-meta"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username||'')+'</small></span><input type="checkbox" '+(selected.has(p.id)?'checked':'')+'>';
+        lab.querySelector('input').onchange=e=>{ if(e.target.checked) selected.add(p.id); else selected.delete(p.id); count.textContent=selected.size?selected.size+' friend'+(selected.size>1?'s':'')+' selected':''; };
+        list.append(lab);
+      }
+    };
+    if(search) search.addEventListener('input',e=>renderFriends(e.target.value));
+    renderFriends('');
+  }
+  bodyEl.querySelector('#gfSubmit').onclick=async()=>{
+    const title=bodyEl.querySelector('#gfTitle').value.trim();
+    const desc=bodyEl.querySelector('#gfDesc').value.trim();
+    if(title.length<2||title.length>60){ showToast('Group name must be 2–60 characters.'); bodyEl.querySelector('#gfTitle').focus(); return; }
+    if(desc.length>500){ showToast('Description must be 500 characters or fewer.'); return; }
+    const submitBtn=bodyEl.querySelector('#gfSubmit'); submitBtn.disabled=true; submitBtn.textContent=isEdit?'Saving…':'Creating…';
+    try{
+      let convId=opts.editId;
+      if(!isEdit){
+        const {data:id,error}=await supabase.rpc('create_group_conversation',{group_title:title,member_ids:[...selected]});
+        if(error) throw error;
+        convId=id;
+        if(desc){ const r=await supabase.from('conversations').update({description:desc}).eq('id',convId); if(r.error) console.warn('group description save failed',r.error.message); }
+      }else{
+        const r=await supabase.from('conversations').update({title,description:desc}).eq('id',convId).select('id');
+        if(r.error||!r.data?.length) throw (r.error||new Error('not authorized'));
+      }
+      let avatarPath=conv?.avatar_path||'';
+      if(avatarFile){
+        const ext=(avatarFile.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+        const path=convId+'/'+user.id+'/group-avatar-'+Date.now()+'.'+ext;
+        const {error:upErr}=await supabase.storage.from('chat-media').upload(path,avatarFile,{contentType:avatarFile.type||'image/jpeg',upsert:true});
+        if(!upErr){
+          avatarPath=path;
+          const r2=await supabase.from('conversations').update({avatar_path:path}).eq('id',convId);
+          if(r2.error) console.warn('group photo save failed (run the updated supabase_complete_schema.sql)',r2.error.message);
+        }else{ console.warn('group photo upload failed',upErr.message); }
+      }
+      closeAppModal();
+      showToast(isEdit?'Group updated.':'Group created.');
+      await loadChats().catch(()=>{});
+      await loadGroups().catch(()=>{});
+      if(!isEdit){
+        showMainView('groups');
+        await openChat(convId,{display_name:title,username:'',is_group:true,description:desc,avatar_path:avatarPath||undefined});
+      }else if(activeId===convId&&activePerson){
+        activePerson.display_name=title; activePerson.description=desc;
+        if(avatarPath) activePerson.avatar_path=avatarPath;
+        $('chatName').textContent=title;
+        setAvatar($('chatAvatar'),activePerson);
+      }
+      if(typeof opts.onSaved==='function') opts.onSaved(convId);
+    }catch(e){
+      submitBtn.disabled=false; submitBtn.textContent=isEdit?'Save changes':'Create group';
+      showToast((isEdit?'Could not update group: ':'Could not create group: ')+(e.message||e));
+    }
+  };
+  setTimeout(()=>bodyEl.querySelector('#gfTitle')?.focus(),60);
+}
+async function openAddMembersModal(convId,onSaved){
+  if(!user||!convId) return;
+  const {data:mem}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',convId);
+  const existing=new Set((mem||[]).map(m=>m.user_id));
+  const friends=(await acceptedFriendProfiles().catch(()=>[])).filter(p=>!existing.has(p.id));
+  const bodyEl=openAppModal('Add members');
+  bodyEl.innerHTML='<div class="field"><input id="amSearch" type="search" placeholder="Search friends" autocomplete="off"></div><div class="friends-checklist" id="amList"></div><div class="muted-small" id="amCount"></div><div class="modal-actions"><button type="button" class="small-btn" id="amCancel">Cancel</button><button type="button" class="primary" id="amSubmit" style="margin:0;width:auto;padding:12px 20px">Add members</button></div>';
+  const selected=new Set(); const list=bodyEl.querySelector('#amList'), count=bodyEl.querySelector('#amCount');
+  const render=q=>{
+    const ql=(q||'').toLowerCase();
+    const rows=friends.filter(p=>!ql||((p.display_name||'')+' '+(p.username||'')).toLowerCase().includes(ql));
+    list.innerHTML=rows.length?'':'<div class="note">'+(friends.length?'No friends match your search.':'All your friends are already in this group.')+'</div>';
+    for(const p of rows){
+      const lab=document.createElement('label'); lab.className='friend-check-row';
+      lab.innerHTML='<span class="avatar">'+avatarMarkup(p)+'</span><span class="picker-meta"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username||'')+'</small></span><input type="checkbox" '+(selected.has(p.id)?'checked':'')+'>';
+      lab.querySelector('input').onchange=e=>{ if(e.target.checked) selected.add(p.id); else selected.delete(p.id); count.textContent=selected.size?selected.size+' selected':''; };
+      list.append(lab);
+    }
+  };
+  render('');
+  bodyEl.querySelector('#amSearch').addEventListener('input',e=>render(e.target.value));
+  bodyEl.querySelector('#amCancel').onclick=()=>closeAppModal();
+  bodyEl.querySelector('#amSubmit').onclick=async()=>{
+    if(!selected.size){ showToast('Select at least one friend.'); return; }
+    const rows=[...selected].map(uid=>({conversation_id:convId,user_id:uid}));
+    const {error}=await supabase.from('conversation_members').insert(rows);
+    if(error){ showToast('Could not add members: '+error.message); return; }
+    closeAppModal();
+    showToast(selected.size+' member'+(selected.size>1?'s':'')+' added.');
+    if(typeof onSaved==='function') onSaved(convId);
+  };
 }
 async function deleteChatMessage(m,el){if(!confirm('Delete this message for everyone?'))return;let bucket=null,path=null;if(m.body?.startsWith('VOICE_NOTE:')){bucket='voice-notes';path=m.body.slice(11);}else if(m.body?.startsWith('ATTACHMENT:')){try{const meta=JSON.parse(m.body.slice(11));bucket='chat-media';path=meta.path;}catch(_){showToast('Could not read the attachment details.');return;}}if(bucket&&path){const {error:storageError}=await supabase.storage.from(bucket).remove([path]);if(storageError){showToast('Could not delete the attached media: '+storageError.message);return;}}const {data,error}=await supabase.from('messages').delete().eq('id',m.id).eq('sender_id',user.id).select('id');if(error){showToast('Could not delete message: '+error.message);return;}if(!data?.length){showToast('This message could not be deleted.');return;}el.remove();showToast('Message deleted for everyone.');}
 async function uploadChatFiles(files){if(!activeId||!files?.length)return;for(const file of files){if(file.size>50*1024*1024){showToast(file.name+' is over the 50 MB limit.');continue;}const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100)||'attachment';const path=activeId+'/'+user.id+'/'+Date.now()+'-'+safe;const {error:up}=await supabase.storage.from('chat-media').upload(path,file,{contentType:file.type||'application/octet-stream'});if(up){showToast('Upload failed: '+up.message);continue;}const meta={path,name:file.name,mime:file.type||'application/octet-stream',size:file.size};const {error}=await supabase.from('messages').insert({conversation_id:activeId,sender_id:user.id,body:'ATTACHMENT:'+JSON.stringify(meta)});if(error)showToast('Could not send '+file.name+': '+error.message);}}
@@ -735,8 +945,8 @@ $('sendForm').onsubmit=async e=>{e.preventDefault();const text=$('messageInput')
 
 function showMainView(view){const c=view==='chats';$('groupHub').classList.toggle('hidden',view!=='groups');$('communityHub').classList.toggle('hidden',view!=='community');$('empty').classList.toggle('hidden',!c||!!activeId);$('activeChat').classList.toggle('hidden',!c||!activeId);$('navChats').classList.toggle('active',view==='chats');$('navGroups').classList.toggle('active',view==='groups');$('navCommunity').classList.toggle('active',view==='community');const cp=$('chatsPane'),gp=$('groupsPane'),cop=$('communityPane');if(cp)cp.classList.toggle('hidden',view!=='chats');if(gp)gp.classList.toggle('hidden',view!=='groups');if(cop)cop.classList.toggle('hidden',view!=='community');const app=$('app');if(innerWidth<=860){if(c&&activeId){app.classList.add('mobile-chat');}else if(c){app.classList.remove('mobile-chat');}else{app.classList.add('mobile-chat');}}if(view==='groups')loadGroups();if(view==='community'){loadCommunityPosts();watchCommunityPosts();}}
 $('navChats').onclick=()=>showMainView('chats');$('navGroups').onclick=()=>showMainView('groups');$('navCommunity').onclick=()=>showMainView('community');
-async function loadGroups(){if(!user)return;const {data:m}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',user.id);const ids=(m||[]).map(x=>x.conversation_id);if(!ids.length){$('groupList').innerHTML='<div class="note">No groups yet. Create one and invite friends.</div>';return;}const {data:g,error}=await supabase.from('conversations').select('id,title').in('id',ids).eq('is_group',true).order('updated_at',{ascending:false});if(error){$('groupList').textContent='Could not load groups.';return;}if(!g?.length){$('groupList').innerHTML='<div class="note">No groups yet. Create one and invite friends.</div>';return;}$('groupList').innerHTML='';for(const x of g){const row=document.createElement('div');row.className='group-row';row.innerHTML='<div class="avatar">✦</div><div style="flex:1"><b>'+esc(x.title||'Group chat')+'</b><small style="display:block;color:var(--muted)">Group conversation</small></div>›';row.onclick=()=>openChat(x.id,{display_name:x.title||'Group chat',username:'',is_group:true});$('groupList').append(row);}}
-$('createGroupBtn').onclick=async()=>{const title=prompt('Name your group (2–60 characters):');if(title===null)return;if(title.trim().length<2||title.trim().length>60){showToast('Group name must be 2–60 characters.');return;}const ids=[...new Set(friendRows.filter(r=>r.status==='accepted').map(r=>r.sender_id===user.id?r.recipient_id:r.sender_id))];let chosen=[];if(ids.length){const people=[];for(const id of ids){const {data:p}=await supabase.from('profiles').select('id,username,display_name').eq('id',id).maybeSingle();if(p)people.push(p);}if(people.length){const list=people.map((p,i)=>(i+1)+'. '+(p.display_name||p.username)+' (@'+p.username+')').join('\n');const raw=prompt('Add friends now (optional). Enter numbers separated by commas, or leave blank to create the group first:\n'+list);if(raw===null)return;chosen=raw.trim()?raw.split(',').map(x=>people[parseInt(x.trim(),10)-1]?.id).filter(Boolean):[];chosen=[...new Set(chosen)];}}const {data:id,error}=await supabase.rpc('create_group_conversation',{group_title:title.trim(),member_ids:chosen});if(error){showToast(error.message);return;}showToast('Group created.');await loadChats();await loadGroups();showMainView('groups');};
+async function loadGroups(){if(!user)return;const {data:m}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',user.id);const ids=(m||[]).map(x=>x.conversation_id);if(!ids.length){$('groupList').innerHTML='<div class="note">No groups yet. Create one and invite friends.</div>';return;}const {data:g,error}=await supabase.from('conversations').select('*').in('id',ids).eq('is_group',true).order('updated_at',{ascending:false});if(error){$('groupList').textContent='Could not load groups.';return;}if(!g?.length){$('groupList').innerHTML='<div class="note">No groups yet. Create one and invite friends.</div>';return;}$('groupList').innerHTML='';for(const x of g){const row=document.createElement('div');row.className='group-row';row.innerHTML='<div class="avatar">✦</div><div style="flex:1"><b>'+esc(x.title||'Group chat')+'</b><small style="display:block;color:var(--muted)">Group conversation</small></div>›';row.onclick=()=>openChat(x.id,{display_name:x.title||'Group chat',username:'',is_group:true});$('groupList').append(row);}hydrateGroupAvatars($('groupList'));}
+$('createGroupBtn').onclick=()=>openGroupForm({});
 
 let voiceRecorder=null,voiceStream=null,voiceChunks=[];
 
@@ -955,6 +1165,49 @@ async function loadFriendData(){
 }
 async function respondFriend(r,p){const {error}=await supabase.from('friend_requests').update({status:'accepted',updated_at:new Date().toISOString()}).eq('id',r.id).eq('recipient_id',user.id);if(error){showToast(error.message);return;}showToast('You and '+(p.display_name||p.username)+' are now friends.');await loadFriendData();await searchPeople();}
 function relationshipFor(id){return friendRows.find(r=>(r.sender_id===user.id&&r.recipient_id===id)||(r.sender_id===id&&r.recipient_id===user.id));}
+let suggExpanded=false;
+function suggDismissedIds(){ try{ return new Set(JSON.parse(localStorage.getItem('econ-sugg-dismissed')||'[]')); }catch(_){ return new Set(); } }
+function suggJoinedLabel(iso){
+  const d=new Date(iso); if(isNaN(d)) return '';
+  const days=Math.floor((Date.now()-d.getTime())/86400000);
+  if(days<=0) return 'Joined today';
+  if(days===1) return 'Joined yesterday';
+  if(days<7) return 'Joined '+days+'d ago';
+  return 'Joined '+d.toLocaleDateString([], {day:'numeric', month:'short', year:'numeric'});
+}
+async function loadSuggestions(){
+  const box=$('suggestedFriends'), label=$('suggestionsLabel'), moreBtn=$('suggestionsMore');
+  if(!box||!user||!supabase) return;
+  try{
+    const [{data:people,error},{data:myBlocks},{data:blockedByMe}]=await Promise.all([
+      supabase.from('profiles').select('id,username,display_name,avatar_url,bio,created_at').neq('id',user.id).order('created_at',{ascending:false}).limit(40),
+      supabase.from('user_blocks').select('blocked_id').eq('blocker_id',user.id),
+      supabase.from('user_blocks').select('blocker_id').eq('blocked_id',user.id)
+    ]);
+    if(error){ console.warn('suggestions load failed',error.message); return; }
+    const excluded=new Set([...(myBlocks||[]).map(b=>b.blocked_id),...(blockedByMe||[]).map(b=>b.blocker_id),...suggDismissedIds()]);
+    const suggestions=(people||[]).filter(p=>p.id!==user.id && !excluded.has(p.id) && !relationshipFor(p.id));
+    const shown=suggestions.slice(0, suggExpanded?10:4);
+    box.innerHTML='';
+    const hasSuggestions=shown.length>0;
+    label?.classList.toggle('hidden', !hasSuggestions);
+    if(moreBtn){ moreBtn.classList.toggle('hidden', suggestions.length<=4); moreBtn.textContent=suggExpanded?'Show less':'Show more'; }
+    if(!hasSuggestions) return;
+    for(const p of shown){
+      const isNew=(Date.now()-new Date(p.created_at).getTime())<7*86400000;
+      const card=document.createElement('div'); card.className='person sugg-card';
+      const joined=suggJoinedLabel(p.created_at);
+      card.innerHTML='<div class="avatar">'+avatarMarkup(p)+'</div><div class="sugg-meta"><strong>'+esc(p.display_name||p.username||'E-CON user')+(isNew?'<span class="sugg-new">NEW</span>':'')+'</strong><small>'+esc(p.username?'@'+p.username:'')+(joined?' · '+esc(joined):'')+'</small></div>';
+      const add=document.createElement('button'); add.type='button'; add.className='sugg-add'; add.textContent='Add friend';
+      add.onclick=async ()=>{ add.disabled=true; add.textContent='Sending…'; add.classList.add('sent'); await sendFriendRequest(p.id); };
+      const dismiss=document.createElement('button'); dismiss.type='button'; dismiss.className='sugg-dismiss'; dismiss.textContent='×'; dismiss.title='Dismiss suggestion'; dismiss.setAttribute('aria-label','Dismiss suggestion');
+      dismiss.onclick=()=>{ try{ const s=suggDismissedIds(); s.add(p.id); localStorage.setItem('econ-sugg-dismissed', JSON.stringify([...s])); }catch(_){} loadSuggestions().catch(()=>{}); };
+      card.append(add, dismiss);
+      box.append(card);
+    }
+  }catch(e){ console.warn('suggestions failed',e?.message||e); }
+}
+$('suggestionsMore')?.addEventListener('click', ()=>{ suggExpanded=!suggExpanded; loadSuggestions().catch(()=>{}); });
 async function startFriendChat(p){const {data:id,error}=await supabase.rpc('create_direct_conversation',{other_user_id:p.id});if(error){showToast(error.message);return;}await loadChats();await openChat(id,p);}
 async function searchPeople(){const q=$('search').value.trim();$('searchResults').innerHTML='';if(q.length<2)return;const {data,error}=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').ilike('username','%'+q+'%').neq('id',user.id).limit(12);if(error){$('searchResults').innerHTML='<div class="note">Search is unavailable right now.</div>';return;}for(const p of data||[]){const r=relationshipFor(p.id),el=document.createElement('div');el.className='person';el.innerHTML='<div class="avatar">'+avatarMarkup(p)+'</div><div style="min-width:0;flex:1"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username)+(p.bio?' · '+esc(p.bio):'')+'</small></div><button class="friend-action '+(r?.status==='accepted'?'':'primary')+'">'+(r?.status==='accepted'?'Message':r?.status==='pending'?(r.sender_id===user.id?'Request sent':'Accept'):'Add friend')+'</button>';const b=el.querySelector('button');if(r?.status==='accepted')b.onclick=()=>startFriendChat(p);else if(r?.status==='pending'&&r.recipient_id===user.id)b.onclick=()=>respondFriend(r,p);else if(r?.status==='pending')b.disabled=true;else b.onclick=async()=>{const {error}=await supabase.from('friend_requests').insert({sender_id:user.id,recipient_id:p.id,status:'pending'});if(error){showToast(error.message);return;}showToast('Friend request sent.');await loadFriendData();await searchPeople();};$('searchResults').append(el);}}
 async function refreshUnread(){if(!user||!supabase)return; try{ const {data:members}=await withTimeout(supabase.from('conversation_members').select('conversation_id,last_read_at').eq('user_id',user.id),8000,'Unread load');let total=0;for(const m of members||[]){let q=supabase.from('messages').select('id',{count:'exact',head:true}).eq('conversation_id',m.conversation_id).neq('sender_id',user.id);if(m.last_read_at)q=q.gt('created_at',m.last_read_at);const x=await q,n=x.count||0;total+=n;const b=document.querySelector('[data-unread="'+CSS.escape(m.conversation_id)+'"]');if(b){b.textContent=n;b.classList.toggle('hidden',!n);}}$('unreadTotal').textContent=total;$('unreadLabel').textContent=total===1?'unread message':'unread messages'; }catch(e){ console.warn('refreshUnread failed',e);} }
@@ -1028,12 +1281,13 @@ async function loadChats(){
     const preview=last?econPreview(last.body):(c.is_group?'Group conversation':'Say hello');
     const when=last?econChatTime(last.created_at):econChatTime(c.updated_at||c.created_at);
     const dot=!c.is_group&&p?.id?'<span class="presence-dot'+(onlineSet.has(p.id)?' online':'')+'" data-presence-dot="'+esc(p.id)+'"></span>':'';
-    const av='<div class="avatar-wrap"><div class="avatar">'+avatarMarkup(c.is_group?{display_name:label}:(p||{display_name:label}))+'</div>'+dot+'</div>';
+    const av='<div class="avatar-wrap"><div class="avatar"'+(c.is_group&&c.avatar_path?' data-group-path="'+esc(c.avatar_path)+'"':'')+'>'+avatarMarkup(c.is_group?{display_name:label}:(p||{display_name:label}))+'</div>'+dot+'</div>';
     const meta='<div class="meta"><div class="meta-top"><strong><span class="econ-title-text">'+esc(label)+'</span></strong><span class="chat-time">'+esc(when)+'</span></div><div class="chat-preview"><span class="preview-text">'+esc(preview)+'</span></div></div>';
     el.innerHTML=av+meta+'<span class="chat-unread hidden" data-unread="'+esc(c.id)+'">0</span>';
-    el.onclick=()=>openChat(c.id,c.is_group?{display_name:label,username:'',is_group:true}:(p||{display_name:label,username:''}));
+    el.onclick=()=>openChat(c.id,c.is_group?{display_name:label,username:'',is_group:true,avatar_path:c.avatar_path,description:c.description||''}:(p||{display_name:label,username:''}));
     $('chats').append(el);
   }
+  hydrateGroupAvatars($('chats'));
   await refreshUnread();
 }
 let _openChatToken=0;
@@ -1046,6 +1300,16 @@ async function openChat(id,p){
   $('chatName').textContent=p.display_name||p.username||'Conversation';
   $('chatHandle').textContent=p.is_group?'Group conversation':((p.username?'@'+p.username:'')+(p.bio?' – '+p.bio:''));
   setAvatar($('chatAvatar'),p);
+  try{ syncInfoPanel(p); }catch(_){}
+  if(p.is_group){
+    supabase.from('conversations').select('*').eq('id',id).maybeSingle().then(({data:c})=>{
+      if(!c||activeId!==id) return;
+      if(c.title){ p.display_name=c.title; $('chatName').textContent=c.title; }
+      p.description=c.description||'';
+      if(c.avatar_path){ p.avatar_path=c.avatar_path; setAvatar($('chatAvatar'),p); }
+      try{ syncInfoPanel(p); }catch(_){}
+    }).catch(()=>{});
+  }
   $('app').classList.toggle('mobile-chat', innerWidth<=860);
   const prevChannel = channel;
   channel = null;
@@ -1100,6 +1364,30 @@ async function openChat(id,p){
   if(token !== _openChatToken || activeId !== id) return;
   await loadChats().catch(e=>console.warn('loadChats after openChat failed',e?.message||e));
 }
+function maybePromptNotifications(){
+  try{
+    if(!('Notification' in window)||!user?.id) return;
+    if(Notification.permission==='granted') return;
+    if(Notification.permission!=='default') return;
+    let dismissed=0; try{ dismissed=Number(localStorage.getItem('econ-notif-dismissed')||0); }catch(_){}
+    if(Date.now()-dismissed<7*24*60*60*1000) return;
+    if(document.getElementById('appPickerBackdrop')) return;
+    const bodyEl=openAppModal('Stay in the loop');
+    bodyEl.innerHTML='<p class="picker-preview" style="border:0;background:transparent;padding:0;color:var(--text)">Enable notifications and E-CON will alert you right away when a new message arrives — even when the app is closed.</p><div class="modal-actions"><button type="button" class="small-btn" id="notifLater">Not now</button><button type="button" class="primary" id="notifEnable" style="margin:0;width:auto;padding:12px 20px">Enable notifications</button></div>';
+    bodyEl.querySelector('#notifLater').onclick=()=>{ try{ localStorage.setItem('econ-notif-dismissed',String(Date.now())); }catch(_){} closeAppModal(); };
+    bodyEl.querySelector('#notifEnable').onclick=async()=>{ closeAppModal(); try{ if(window.econPushEnable) await window.econPushEnable(); }catch(_){} };
+  }catch(_){}
+}
+let _swHadController=false;
+try{ _swHadController=!!navigator.serviceWorker?.controller; }catch(_){}
+if('serviceWorker' in navigator){
+  let _swUpdateToastShown=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!_swHadController||_swUpdateToastShown) return;
+    _swUpdateToastShown=true;
+    showToast('E-CON was updated. Refresh the page to use the latest version.');
+  });
+}
 let startedFor=null;
 async function start(u){
   if(!u) return;
@@ -1121,6 +1409,7 @@ async function start(u){
     try{ renderMyProfile(); }catch(_){}
   }
   await safe(()=>loadFriendData(),'loadFriendData');
+  await safe(()=>loadSuggestions(),'loadSuggestions');
   await safe(()=>loadChats(),'loadChats');
   wireTypingInput(); wireCallUi();
   await safe(()=>ensureCallChannel(),'ensureCallChannel');
@@ -1132,7 +1421,14 @@ async function start(u){
         if(m.conversation_id===activeId){ await markConversationRead(m.conversation_id); return; }
         const mutedChat=(()=>{ try{ return localStorage.getItem('econ-muted-'+m.conversation_id)==='1'; }catch(_){ return false; } })();
         const {data:p}=await supabase.from('profiles').select('display_name,username').eq('id',m.sender_id).maybeSingle();
-        if(!mutedChat) showToast((p?.display_name||p?.username||'Someone')+' sent you a message.');
+        if(!mutedChat){
+          const who=p?.display_name||p?.username||'Someone';
+          const prevPreview=econPreview(m.body);
+          showToast(who+': '+prevPreview);
+          if(document.hidden && 'Notification' in window && Notification.permission==='granted' && navigator.serviceWorker){
+            navigator.serviceWorker.ready.then(reg=>reg.showNotification(who+' · E-CON',{body:prevPreview,icon:'/icon.svg',badge:'/icon.svg',tag:'econ-msg-'+m.conversation_id,data:{url:'/'}})).catch(()=>{});
+          }
+        }
         await refreshUnread(); await loadChats();
       }catch(err){ console.warn('incoming msg handler',err); }
     }).subscribe();
@@ -1145,6 +1441,15 @@ async function start(u){
       }catch(err){ console.warn('friend req handler',err); }
     }).subscribe();
   }catch(e){ console.warn('friend channel failed',e); }
+  try{
+    if(newProfilesChannel) await supabase.removeChannel(newProfilesChannel);
+    newProfilesChannel=supabase.channel('new-members-'+u.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'profiles'},payload=>{
+      const np=payload?.new; if(!np||np.id===user?.id) return;
+      showToast((np.display_name||np.username||'Someone')+' just joined E-CON');
+      loadSuggestions().catch(()=>{});
+    }).subscribe();
+  }catch(e){ console.warn('new profiles channel failed',e); }
+  try{ maybePromptNotifications(); }catch(_){}
 }
 
 
@@ -1159,20 +1464,27 @@ async function sendFriendRequest(targetId){
   showToast('Friend request sent');
   await loadFriendData();
   await window.econRefreshPeople?.();
+  await loadSuggestions().catch(()=>{});
 }
 
 
 function syncInfoPanel(p){
   const empty=$('infoEmpty'),content=$('infoContent'); if(!empty||!content) return;
-  if(!p){empty.classList.remove('hidden');content.classList.add('hidden');return;}
+  if(!p){empty.classList.remove('hidden');content.classList.add('hidden');const _gs=$('infoGroupSection'); if(_gs) _gs.classList.add('hidden'); return;}
   empty.classList.add('hidden');content.classList.remove('hidden');
   setAvatar($('infoAvatar'),p);
   $('infoName').textContent=p.display_name||p.username||'Conversation';
   $('infoHandle').textContent=p.is_group?'Group conversation':(p.username?'@'+p.username:'');
-  $('infoBio').textContent=p.bio|| (p.is_group?'Group chat on E-CON.':'No bio available.');
+  $('infoBio').textContent=p.is_group?(p.description||'No group description yet.'):(p.bio||'No bio available.');
   const pill=$('infoPresence'); if(pill){pill.textContent=p.is_group?'Group':'Direct chat'; pill.className='presence-pill'+(p.is_group?'':'');}
   try{ const muted=localStorage.getItem('econ-muted-'+(activeId||''))==='1'; const mb=$('infoMuteBtn'); if(mb) mb.textContent=muted?'Unmute notifications':'Mute notifications'; }catch(_){}
   try{ const ab=$('infoArchiveBtn'); if(ab) ab.textContent=archivedIds().has(activeId||'')?'Unarchive conversation':'Archive conversation'; }catch(_){}
+  const _gs2=$('infoGroupSection');
+  if(p.is_group && activeId){
+    if(_gs2) _gs2.classList.remove('hidden');
+    wireInfoGroupButtons();
+    loadInfoMembers(activeId);
+  }else if(_gs2){ _gs2.classList.add('hidden'); }
   // presence lookup for direct chats
   if(!p.is_group && p.id){
     supabase.from('user_presence').select('is_online,last_seen_at').eq('user_id',p.id).maybeSingle().then(({data})=>{
@@ -1184,6 +1496,51 @@ function syncInfoPanel(p){
   }
 }
 
+async function loadInfoMembers(convId){
+  const box=$('infoMembers'); if(!box||!user||convId!==activeId) return;
+  box.innerHTML='<div class="note">Loading members…</div>';
+  try{
+    const {data:mem}=await supabase.from('conversation_members').select('user_id,role').eq('conversation_id',convId).order('joined_at',{ascending:true});
+    const members=mem||[];
+    const ids=members.map(m=>m.user_id).filter(Boolean);
+    let profs=[];
+    if(ids.length){ const {data}=await supabase.from('profiles').select('id,username,display_name,avatar_url').in('id',ids); profs=data||[]; }
+    if(convId!==activeId) return;
+    const byId=new Map(profs.map(p=>[p.id,p]));
+    const myRole=(members.find(m=>m.user_id===user.id)||{}).role||'';
+    const isAdmin=/admin|owner/i.test(myRole);
+    const cc=$('infoMemberCount'); if(cc) cc.textContent='· '+members.length;
+    const pill=$('infoPresence'); if(pill&&activePerson?.is_group) pill.textContent=members.length+' members';
+    box.innerHTML='';
+    for(const m of members){
+      const pr=byId.get(m.user_id)||{id:m.user_id,display_name:'E-CON member'};
+      const row=document.createElement('div'); row.className='info-member';
+      row.innerHTML='<div class="avatar">'+avatarMarkup(pr)+'</div><div class="im-meta"><strong>'+esc(pr.display_name||pr.username||'E-CON member')+'</strong><small>@'+esc(pr.username||'')+(m.user_id===user.id?' · You':'')+'</small></div>'+((m.role&&m.role!=='member')?'<span class="im-role">'+esc(m.role)+'</span>':'');
+      if(isAdmin&&m.user_id!==user.id&&m.role!=='owner'){
+        const rm=document.createElement('button'); rm.type='button'; rm.className='info-member-remove'; rm.textContent='Remove'; rm.title='Remove from group';
+        rm.onclick=async()=>{
+          if(!confirm('Remove '+(pr.display_name||pr.username||'this member')+' from the group?')) return;
+          const {error,data:del}=await supabase.from('conversation_members').delete().eq('conversation_id',convId).eq('user_id',m.user_id).select('user_id');
+          if(error||!del?.length){ showToast('Could not remove member: '+((error&&error.message)||'not authorized')); return; }
+          showToast('Member removed.');
+          loadInfoMembers(convId);
+          loadChats().catch(()=>{});
+        };
+        row.append(rm);
+      }
+      box.append(row);
+    }
+    const eb=$('infoEditGroupBtn'), ab=$('infoAddMembersBtn');
+    if(eb) eb.classList.toggle('hidden',!isAdmin);
+    if(ab) ab.classList.toggle('hidden',!isAdmin);
+  }catch(e){ if(convId===activeId) box.innerHTML='<div class="note">Could not load members.</div>'; }
+}
+function wireInfoGroupButtons(){
+  const eb=$('infoEditGroupBtn'), ab=$('infoAddMembersBtn'), pb=$('infoGroupPageBtn');
+  if(eb) eb.onclick=()=>{ if(window.EconGroups?.openEdit) window.EconGroups.openEdit(activeId,()=>loadInfoMembers(activeId)); };
+  if(ab) ab.onclick=()=>{ if(window.EconGroups?.openAddMembers) window.EconGroups.openAddMembers(activeId,()=>loadInfoMembers(activeId)); };
+  if(pb) pb.onclick=()=>{ if(activeId) location.hash='#/group/'+activeId; };
+}
 function toggleInfoPanel(){
   const app=$('app'); const isSmall=innerWidth<=1180;
   if(isSmall){app.classList.toggle('show-info');}
@@ -1223,7 +1580,7 @@ $('themeToggle')?.addEventListener('click', toggleTheme);
 applyThemeIcon();
 $('newChatBtn')?.addEventListener('click', ()=>{ showMainView('chats'); $('search')?.focus(); if(innerWidth<=860)$('app').classList.remove('mobile-chat'); });
 $('chatInfoBtn')?.addEventListener('click', toggleInfoPanel);
-$('infoSearchBtn')?.addEventListener('click', ()=>{ const q=prompt('Search in this conversation:'); if(!q) return; const term=q.toLowerCase(); const nodes=[...document.querySelectorAll('#messages .bubble')]; const found=nodes.find(n=>n.textContent.toLowerCase().includes(term)); if(found){found.scrollIntoView({behavior:'smooth',block:'center'}); found.style.outline='2px solid var(--accent)'; setTimeout(()=>found.style.outline='',1800);} else showToast('No matching message found.'); });
+$('infoSearchBtn')?.addEventListener('click', ()=>{ const _sb=openAppModal('Search in conversation'); _sb.innerHTML='<div class="field"><input id="infoSearchInput" type="search" placeholder="Type to search messages" autocomplete="off"></div><div class="modal-actions"><button type="button" class="primary" id="infoSearchGo" style="margin:0;width:auto;padding:12px 20px">Search</button></div>'; const run=()=>{ const q=_sb.querySelector('#infoSearchInput').value.trim(); if(!q) return; const term=q.toLowerCase(); const nodes=[...document.querySelectorAll('#messages .bubble')]; const found=nodes.find(n=>n.textContent.toLowerCase().includes(term)); closeAppModal(); if(found){found.scrollIntoView({behavior:'smooth',block:'center'}); found.style.outline='2px solid var(--accent)'; setTimeout(()=>found.style.outline='',1800);} else showToast('No matching message found.'); }; _sb.querySelector('#infoSearchGo').onclick=run; _sb.querySelector('#infoSearchInput').addEventListener('keydown',e=>{ if(e.key==='Enter') run(); }); setTimeout(()=>_sb.querySelector('#infoSearchInput')?.focus(),60); });
 $('infoMuteBtn')?.addEventListener('click', ()=>{ try{const k='econ-muted-'+(activeId||''); const muted=localStorage.getItem(k)==='1'; localStorage.setItem(k, muted?'0':'1'); showToast(muted?'Notifications unmuted for this chat.':'Notifications muted for this chat.'); $('infoMuteBtn').textContent=muted?'Mute notifications':'Unmute notifications'; }catch(_){showToast('Could not update mute setting.');} });
 { const _sb=$('scrollBottomBtn'), _mb=$('messages'); if(_sb&&_mb){ _mb.addEventListener('scroll',()=>{ const away=_mb.scrollHeight-_mb.scrollTop-_mb.clientHeight; _sb.classList.toggle('hidden', away<260); },{passive:true}); _sb.addEventListener('click',()=>_mb.scrollTo({top:_mb.scrollHeight,behavior:'smooth'})); } }
 $('infoArchiveBtn')?.addEventListener('click', async ()=>{ if(!activeId) return; const s=archivedIds(); const arch=s.has(activeId); setArchived(activeId,!arch); $('infoArchiveBtn').textContent=arch?'Archive conversation':'Unarchive conversation'; showToast(arch?'Conversation unarchived.':'Conversation archived.'); await loadChats().catch(()=>{}); });
@@ -1316,8 +1673,8 @@ async function setupPresence(){
 }
 async function teardownSession(){
   window.dispatchEvent(new CustomEvent('econ-signout'));
-  const chans=[channel,typingChannel,presenceChannel,globalMessagesChannel,friendEventsChannel,communityChannel,callChannel].filter(Boolean);
-  channel=null;typingChannel=null;presenceChannel=null;globalMessagesChannel=null;friendEventsChannel=null;communityChannel=null;callChannel=null;
+  const chans=[channel,typingChannel,presenceChannel,globalMessagesChannel,friendEventsChannel,communityChannel,callChannel,newProfilesChannel].filter(Boolean);
+  channel=null;typingChannel=null;presenceChannel=null;globalMessagesChannel=null;friendEventsChannel=null;communityChannel=null;callChannel=null;newProfilesChannel=null;
   presenceTracked=false;remoteTypingUntil=0;
   for(const ch of chans){ try{ await supabase.removeChannel(ch); }catch(_){} }
   if(window.econSocialTimer){ try{ clearInterval(window.econSocialTimer); }catch(_){} window.econSocialTimer=null; }
@@ -1361,8 +1718,9 @@ function wireTypingInput(){
 
 /* --- WebRTC calling (1:1) --- */
 let callChannel=null, pc=null, localStream=null, currentCall=null, incomingOffer=null, callSignals=[], pendingIce=[];
+let screenStream=null, sharingViaReplace=false;
 const callOutChannels=new Map();
-const rtcConfig={ iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}] }; // TURN should be configured via secure env/turn service for NAT-restricted networks.
+const rtcConfig={ iceServers:[...(Array.isArray(window.ECON_ICE_SERVERS)&&window.ECON_ICE_SERVERS.length?window.ECON_ICE_SERVERS:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun.nextcloud.com:3478','stun:stun.stunprotocol.org:3478']}])], bundlePolicy:'max-bundle', rtcpMuxPolicy:'required' }; // Add TURN via window.ECON_ICE_SERVERS for NAT-restricted networks.
 function callSupported(){ return !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia); }
 function openCallModal(title,status){ $('callTitle').textContent=title; $('callStatus').textContent=status; $('callModal').classList.remove('hidden'); }
 function closeCallModal(){ $('callModal').classList.add('hidden'); }
@@ -1392,8 +1750,33 @@ function sendSignal(toUserId, data){
 function teardownCallChannels(){ for(const ch of callOutChannels.values()){ try{ supabase.removeChannel(ch); }catch(_){} } callOutChannels.clear(); }
 async function flushPendingIce(){ if(!pc||!pc.remoteDescription) return; const queued=pendingIce.splice(0,pendingIce.length); for(const c of queued){ try{ await pc.addIceCandidate(new RTCIceCandidate(c)); }catch(_){} } }
 async function getMedia(kind){
-  const constraints = kind==='video' ? {audio:true, video:{width:{ideal:1280},height:{ideal:720}}} : {audio:true, video:false};
+  const audio={echoCancellation:true,noiseSuppression:true,autoGainControl:true};
+  const constraints = kind==='video' ? {audio, video:{width:{ideal:1280,max:1280},height:{ideal:720,max:720},frameRate:{ideal:30,max:30}}} : {audio, video:false};
   return await navigator.mediaDevices.getUserMedia(constraints);
+}
+function tuneCallSenders(){
+  try{
+    if(!pc) return;
+    for(const s of pc.getSenders()){
+      if(!s.track||s.track.kind!=='video') continue;
+      try{
+        const p=s.getParameters();
+        if(!p.encodings||!p.encodings.length) p.encodings=[{}];
+        p.encodings[0].maxBitrate=2500000; p.encodings[0].maxFramerate=30; p.encodings[0].priority='high';
+        if('degradationPreference' in p) p.degradationPreference='maintain-resolution';
+        s.setParameters(p);
+      }catch(_){}
+    }
+    try{
+      const vt=pc.getTransceivers().find(t=>t.sender&&t.sender.track&&t.sender.track.kind==='video');
+      if(vt&&window.RTCRtpSender&&RTCRtpSender.getCapabilities){
+        const caps=RTCRtpSender.getCapabilities('video');
+        const codecs=caps&&caps.codecs||[];
+        const pref=['VP8','H264','AV1','VP9'].reduce((acc,c)=>acc.concat(codecs.filter(x=>x.mimeType.toLowerCase().endsWith('/'+c.toLowerCase()))),[]);
+        if(pref.length) vt.setCodecPreferences(pref);
+      }
+    }catch(_){}
+  }catch(_){}
 }
 async function startCall(kind){
   try{
@@ -1407,6 +1790,7 @@ async function startCall(kind){
     pc = new RTCPeerConnection(rtcConfig);
     currentCall = {id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), to: activePerson.id, kind, role:'caller'};
     localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
+    tuneCallSenders();
     pc.ontrack = (e)=>{ $('remoteVideo').srcObject = e.streams[0]; };
     pc.onicecandidate = (e)=>{ if(e.candidate) sendSignal(currentCall.to,{type:'ice', callId:currentCall.id, candidate:e.candidate}); };
     pc.onconnectionstatechange = ()=>{ if(!pc) return; setCallStatus('Connection: '+pc.connectionState); if(['failed','closed'].includes(pc.connectionState)){ showToast('Call connection failed.'); } };
@@ -1420,6 +1804,10 @@ async function startCall(kind){
 async function handleCallSignal(p){
   if(!p || p.from===user?.id) return;
   if(p.type==='offer'){
+    if(currentCall && pc && p.callId===currentCall.id){
+      try{ await pc.setRemoteDescription(new RTCSessionDescription(p.sdp)); const ans=await pc.createAnswer(); await pc.setLocalDescription(ans); await sendSignal(p.from,{type:'answer', callId:p.callId, sdp:ans}); await flushPendingIce(); }catch(e){ console.warn('renegotiation failed',e); }
+      return;
+    }
     if(currentCall){ await sendSignal(p.from,{type:'busy', callId:p.callId}); return; }
     incomingOffer = p; showIncomingCall(p.fromName, p.kind||'voice'); return;
   }
@@ -1437,6 +1825,8 @@ async function handleCallSignal(p){
     setCallStatus('Call declined.'); showToast('Call declined.'); await cleanupCall(false);
   } else if(p.type==='busy'){
     setCallStatus('User is busy.'); showToast('User is on another call.'); await cleanupCall(false);
+  } else if(p.type==='share-state'){
+    setCallStatus(p.sharing?(p.fromName||'They')+' is sharing their screen.':'Screen share ended.');
   } else if(p.type==='end'){
     setCallStatus('Call ended.'); showToast('Call ended.'); await cleanupCall(false);
   }
@@ -1451,6 +1841,7 @@ async function acceptIncomingCall(){
     pc = new RTCPeerConnection(rtcConfig);
     currentCall = {id:p.callId, to:p.from, kind:p.kind||'voice', role:'callee'};
     localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
+    tuneCallSenders();
     pc.ontrack = (e)=>{ $('remoteVideo').srcObject = e.streams[0]; };
     pc.onicecandidate = (e)=>{ if(e.candidate) sendSignal(currentCall.to,{type:'ice', callId:currentCall.id, candidate:e.candidate}); };
     pc.onconnectionstatechange = ()=>{ if(pc) { setCallStatus('Connection: '+pc.connectionState); if(['failed','closed'].includes(pc.connectionState)) showToast('Call connection failed.'); } };
@@ -1472,13 +1863,68 @@ async function cleanupCall(notifyPeer){
   pc=null;
   try{ localStream?.getTracks()?.forEach(t=>t.stop()); }catch(_){}
   localStream=null;
+  try{ screenStream?.getTracks()?.forEach(t=>t.stop()); }catch(_){}
+  screenStream=null; sharingViaReplace=false;
+  const _sb=$('callShareBtn'); if(_sb){ _sb.textContent='Share screen'; _sb.classList.remove('active'); }
   const lv=$('localVideo'); const rv=$('remoteVideo'); if(lv) lv.srcObject=null; if(rv) rv.srcObject=null;
   currentCall=null; pendingIce.length=0; teardownCallChannels(); hideIncomingCall(); closeCallModal();
+}
+async function renegotiateCall(){
+  if(!pc||!currentCall) return;
+  const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
+  await sendSignal(currentCall.to,{type:'offer',callId:currentCall.id,kind:currentCall.kind,sdp:offer,renegotiation:true});
+}
+async function toggleScreenShare(){
+  if(!pc||!currentCall){ showToast('Start a call first.'); return; }
+  if(screenStream){ await stopScreenShare(); return; }
+  if(!navigator.mediaDevices?.getDisplayMedia){ showToast('Screen sharing is not supported in this browser.'); return; }
+  try{
+    screenStream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30}},audio:false});
+    const sTrack=screenStream.getVideoTracks()[0];
+    if(!sTrack){ screenStream.getTracks().forEach(t=>{try{t.stop()}catch(_){}}); screenStream=null; return; }
+    const sender=pc.getSenders().find(s=>s.track&&s.track.kind==='video');
+    if(sender&&sender.track&&sender.track.id!==sTrack.id){
+      await sender.replaceTrack(sTrack); sharingViaReplace=true;
+    }else{
+      pc.addTrack(sTrack,screenStream); sharingViaReplace=false;
+      await renegotiateCall();
+    }
+    tuneCallSenders();
+    $('localVideo').srcObject=new MediaStream([sTrack]);
+    sTrack.addEventListener('ended',()=>{ if(screenStream) stopScreenShare().catch(()=>{}); });
+    setCallStatus('You are sharing your screen.');
+    const sb=$('callShareBtn'); if(sb){ sb.textContent='Stop share'; sb.classList.add('active'); }
+    await sendSignal(currentCall.to,{type:'share-state',callId:currentCall.id,sharing:true});
+  }catch(e){
+    screenStream=null; sharingViaReplace=false;
+    if(e?.name!=='NotAllowedError') showToast('Could not share screen: '+(e.message||e));
+  }
+}
+async function stopScreenShare(){
+  if(!screenStream) return;
+  const sTrack=screenStream.getVideoTracks()[0];
+  try{
+    if(sharingViaReplace&&pc){
+      const sender=pc.getSenders().find(s=>s.track===sTrack)||pc.getSenders().find(s=>s.track&&s.track.kind==='video');
+      const cam=localStream?.getVideoTracks?.()[0];
+      if(sender) await sender.replaceTrack(cam||null);
+    }else if(pc){
+      const sender=pc.getSenders().find(s=>s.track===sTrack);
+      if(sender){ pc.removeTrack(sender); await renegotiateCall(); }
+    }
+  }catch(_){}
+  try{ screenStream.getTracks().forEach(t=>{try{t.stop()}catch(_){}}); }catch(_){}
+  screenStream=null; sharingViaReplace=false;
+  if(localStream) $('localVideo').srcObject=localStream;
+  setCallStatus('Connected.');
+  const sb=$('callShareBtn'); if(sb){ sb.textContent='Share screen'; sb.classList.remove('active'); }
+  if(currentCall) await sendSignal(currentCall.to,{type:'share-state',callId:currentCall.id,sharing:false});
 }
 function wireCallUi(){
   $('voiceCallBtn')?.addEventListener('click', ()=>startCall('voice'));
   $('videoCallBtn')?.addEventListener('click', ()=>startCall('video'));
   $('callEndBtn')?.addEventListener('click', ()=>cleanupCall(true));
+  $('callShareBtn')?.addEventListener('click', ()=>toggleScreenShare().catch(e=>showToast('Could not share screen: '+(e.message||e))));
   $('closeCallModal')?.addEventListener('click', ()=>cleanupCall(true));
   $('acceptCallBtn')?.addEventListener('click', acceptIncomingCall);
   $('declineCallBtn')?.addEventListener('click', declineIncomingCall);
@@ -1497,6 +1943,8 @@ applyInfoPref();
 
 if(supabase) window.supabase=supabase;window.$=$;window.esc=esc;window.avatarMarkup=avatarMarkup;window.showToast=showToast;
 window.loadFriendData=loadFriendData;window.sendFriendRequest=sendFriendRequest;window.openChat=openChat;window.loadChats=loadChats;window.markConversationRead=markConversationRead;
+window.EconGroups={openCreate:()=>openGroupForm({}),openEdit:(id,onSaved)=>openGroupForm({editId:id,onSaved}),openAddMembers:(id,onSaved)=>openAddMembersModal(id,onSaved),showReactionPop,forwardMessage};
+try{ $('createGroupBtn').onclick=()=>openGroupForm({}); }catch(_){}
 Object.defineProperty(window,'user',{configurable:true,get:()=>user});
 Object.defineProperty(window,'profile',{configurable:true,get:()=>profile});
 Object.defineProperty(window,'friendRows',{configurable:true,get:()=>friendRows});

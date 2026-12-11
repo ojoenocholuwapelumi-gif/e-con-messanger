@@ -63,6 +63,7 @@ create table if not exists public.conversations (
   id          uuid primary key default gen_random_uuid(),
   title       text,
   description text not null default '' check (char_length(description) <= 500),
+  avatar_path text,
   is_group    boolean not null default false,
   created_by  uuid references auth.users (id) on delete set null,
   created_at  timestamptz not null default now(),
@@ -208,6 +209,7 @@ alter table public.conversations
   add column if not exists description text not null default '',
   add column if not exists is_group boolean not null default false,
   add column if not exists created_by uuid references auth.users (id) on delete set null,
+  add column if not exists avatar_path text,
   add column if not exists updated_at timestamptz not null default now();
 
 alter table public.conversation_members
@@ -1098,12 +1100,82 @@ begin
 end $$;
 
 -- ============================================================================
+-- 9. Web Push fan-out: new message -> Vercel /api/send-push (via pg_net)
+-- ----------------------------------------------------------------------------
+-- One-time Dashboard setup (Project Settings -> Vault):
+--   * secret `push_webhook_url`    = https://YOUR-DOMAIN/api/send-push
+--   * secret `push_webhook_secret` = same value as PUSH_SECRET on Vercel
+-- Until those secrets exist this trigger is a silent no-op; it never blocks
+-- or fails a message insert.
+create extension if not exists pg_net;
+
+create or replace function public.queue_message_push()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_url text;
+  v_secret text;
+  v_recipients uuid[];
+begin
+  begin
+    select decrypted_secret into v_url
+      from vault.decrypted_secrets where name = 'push_webhook_url';
+    select decrypted_secret into v_secret
+      from vault.decrypted_secrets where name = 'push_webhook_secret';
+  exception when others then
+    return new;
+  end;
+  if v_url is null or v_url = '' or v_secret is null or v_secret = '' then
+    return new;
+  end if;
+
+  select array_agg(m.user_id) into v_recipients
+    from public.conversation_members m
+   where m.conversation_id = new.conversation_id
+     and m.user_id <> new.sender_id;
+  if v_recipients is null or cardinality(v_recipients) = 0 then
+    return new;
+  end if;
+
+  begin
+    perform net.http_post(
+      url := v_url,
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || v_secret
+      ),
+      body := jsonb_build_object(
+        'user_ids', to_jsonb(v_recipients),
+        'title', 'E-CON',
+        'body', 'You have a new message on E-CON.',
+        'url', '/',
+        'tag', 'econ-msg-' || new.conversation_id::text
+      )
+    );
+  exception when others then
+    null; -- never block message delivery because push fan-out failed
+  end;
+  return new;
+end;
+$$;
+
+drop trigger if exists messages_push_webhook on public.messages;
+create trigger messages_push_webhook
+  after insert on public.messages
+  for each row execute function public.queue_message_push();
+
+-- ============================================================================
 -- DASHBOARD-ONLY FOLLOW-UPS (cannot be done in SQL)
 --   1. Authentication -> Providers/Templates: configure the signup
 --      confirmation + password-reset email templates/SMTP.
 --   2. Web Push: generate a VAPID key pair; put VAPID_PUBLIC_KEY in the
---      frontend push.js and VAPID_PRIVATE_KEY + VAPID_SUBJECT only in the
---      Vercel server environment (see api/send-push.js).
+--      frontend push.js and VAPID_PRIVATE_KEY + VAPID_SUBJECT + PUSH_SECRET
+--      only in the Vercel server environment (see api/send-push.js). Then add
+--      Vault secrets push_webhook_url / push_webhook_secret (section 9) so
+--      new messages fan out automatically.
 --   3. Calls: default ICE config uses public STUN only. For reliable calls
 --      on restrictive NATs, provision TURN credentials (e.g. Metered /
 --      Twilio / Cloudflare) and add them to rtcConfig in script.module.js
