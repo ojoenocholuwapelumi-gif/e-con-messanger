@@ -1385,4 +1385,107 @@ html[data-motion="reduced"] .bubble,html[data-motion="reduced"] .modal,html[data
 }
 :root[data-theme="light"] #typingIndicator:not(:empty){background:#fff}
 
+/* ============================================================
+   WhatsApp Web (desktop) + WhatsApp Android (mobile) layout
+   Conventions only — E-CON branding/logo untouched.
+   ============================================================ */
+
+/* ---- Flush chat list with hairline separators (Web + Android) ---- */
+.chats,.friend-list,.results{padding:0}
+.chat-item,.person,.friend-row,.group-row{
+  border-radius:0;margin:0;border:0;border-bottom:1px solid var(--line);
+  padding:12px 15px;position:relative;
+}
+.chat-item:last-child,.person:last-child,.friend-row:last-child{border-bottom:0}
+.chat-item:hover,.person:hover,.friend-row:hover,.group-row:hover{background:var(--panel2);border-color:var(--line)}
+.chat-item.active{background:var(--panel2);border-color:var(--line);box-shadow:none}
+.chat-item:active{transform:none}
+
+/* ---- Sidebar + conversation headers share one tone (WA Web) ---- */
+.side-head{background:var(--panel2);border-bottom:1px solid var(--line)}
+.chat-head{background:var(--panel2);border-bottom:1px solid var(--line);backdrop-filter:none;min-height:62px}
+.chat-head .avatar{width:40px;height:40px;flex-basis:40px}
+
+/* ---- Side nav becomes WA filter chips ---- */
+.side-nav{flex-wrap:nowrap;overflow-x:auto;padding:10px 14px 12px;scrollbar-width:none}
+.side-nav::-webkit-scrollbar{display:none}
+.side-nav button{
+  flex:0 0 auto;border-radius:999px;padding:7px 14px;
+  background:var(--panel3);border:1px solid transparent;
+}
+.side-nav button.active{background:rgba(0,168,132,.16);color:var(--wa-green);border-color:rgba(0,168,132,.35)}
+:root[data-theme="light"] .side-nav button.active{color:var(--wa-green-dark)}
+
+/* ---- Bubbles: WA tones, tails, type sizes ---- */
+.bubble{font-size:14.2px;border-radius:12px}
+.bubble:not(.mine){background:#1f2c33;border-color:rgba(255,255,255,.04)}
+:root[data-theme="light"] .bubble:not(.mine){background:#fff;border-color:rgba(11,20,26,.08)}
+.bubble::before{
+  content:"";position:absolute;top:0;width:10px;height:13px;
+  background:inherit;z-index:0;
+}
+.bubble:not(.mine)::before{left:-8px;clip-path:polygon(100% 0,0 0,100% 100%)}
+.bubble.mine::before{right:-8px;clip-path:polygon(0 0,100% 0,0 100%)}
+.bubble.grouped::before{display:none}
+.bubble.mine.grouped{border-bottom-right-radius:12px}
+.bubble:not(.mine).grouped{border-bottom-left-radius:12px}
+.msg-date-sep{border-radius:8px}
+.messages{padding-top:18px}
+
+/* ---- Composer: flat WA tray (replaces floating island) ---- */
+#sendForm{
+  margin:0;border:0;border-top:1px solid var(--line);border-radius:0;
+  background:var(--panel2);box-shadow:none;backdrop-filter:none;
+}
+#messageInput{background:var(--panel3);border-color:transparent}
+:root[data-theme="light"] #messageInput{background:#fff}
+#messageInput:focus{background:var(--panel3);border-color:rgba(0,168,132,.5);box-shadow:0 0 0 3px rgba(0,168,132,.13)}
+:root[data-theme="light"] #messageInput:focus{background:#fff}
+.attach-chat.icon-btn{background:transparent;border-color:transparent}
+.scroll-bottom-btn{bottom:84px}
+
+/* ---- Android (mobile): green toolbar, no profile row, FAB ---- */
+@media (max-width:860px){
+  .side-head{background:var(--wa-green-dark)}
+  :root[data-theme="dark"] .side-head{background:#202c33}
+  .side-brand .brand{background:none;-webkit-background-clip:initial;background-clip:initial;color:#fff}
+  .side-head .icon-btn{background:transparent;border-color:transparent;color:#fff;box-shadow:none}
+  .side-head .icon-btn:hover{background:rgba(255,255,255,.14)}
+  .me{display:none}
+  .search-wrap{background:var(--wa-green-dark);padding-bottom:14px}
+  :root[data-theme="dark"] .search-wrap{background:#202c33}
+  .search{background:rgba(255,255,255,.94);color:#111b21;border-color:transparent}
+  .search::placeholder{color:#667781}
+  :root[data-theme="dark"] .search{background:#2a3942;color:var(--text)}
+  .side-nav{display:none}
+  .inbox-strip,.section-label{display:none}
+  .chat-item,.person,.friend-row{padding:13px 16px}
+  .chat-item::after,.person::after{
+    content:"";position:absolute;left:77px;right:0;bottom:0;
+    border-bottom:1px solid var(--line);pointer-events:none;
+  }
+  .chat-item,.person{border-bottom:0}
+  .chat-item.active{background:var(--panel2)}
+  .bubble{font-size:15px;max-width:84%}
+  .chat-head{min-height:60px;background:var(--wa-green-dark);border-bottom:0}
+  :root[data-theme="dark"] .chat-head{background:#202c33}
+  .chat-head .icon-btn{color:#fff}
+  .chat-head-meta strong{color:#fff}
+  .chat-head-meta small{color:rgba(255,255,255,.75)}
+  #sendForm{background:var(--panel2)}
+  #newChatBtn{
+    position:fixed;right:18px;bottom:calc(88px + env(safe-area-inset-bottom));
+    width:56px;height:56px;border-radius:50%;z-index:65;
+    background:linear-gradient(135deg,#00b894,#008069);color:#fff;
+    box-shadow:0 10px 24px rgba(0,104,87,.45);
+  }
+  #econBottomNav button.active{color:var(--wa-green);background:rgba(0,168,132,.16);border-radius:999px}
+  :root[data-theme="light"] #econBottomNav button.active{color:var(--wa-green-dark)}
+}
+
+/* ---- Tablet: keep 3-pane proportionate ---- */
+@media (min-width:861px) and (max-width:1180px){
+  .bubble{max-width:78%}
+}
+
 
