@@ -1,0 +1,5 @@
+﻿.env.local
+*.backup.html
+*.backup.js
+node_modules/
+
