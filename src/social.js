@@ -42,8 +42,12 @@
     const root=overlay('econProfileModal','Profile',body);root.querySelector('.econ-dialog-body').onclick=async e=>{const b=e.target.closest('[data-profile-action]');if(!b)return;const action=b.dataset.profileAction;const sb=SB(); const u=U(); if(action==='message'){root.classList.add('hidden');await startFriendChat(p);}if(action==='add'){await sendFriendRequest(p.id);root.classList.add('hidden');}if(action==='accept'){if(!sb||!u?.id){showToast('Please sign in again.'); return;} const {error}=await sb.from('friend_requests').update({status:'accepted',updated_at:new Date().toISOString()}).eq('id',b.dataset.request).eq('recipient_id',u.id);if(error)showToast(error.message);else{showToast('Friend request accepted');await loadFriendData().catch(()=>{});root.classList.add('hidden');}}if(action==='block'){if(!sb||!u?.id){showToast('Please sign in again.'); return;} if(!confirm('Block this user? They will not be able to start a chat with you.'))return;const {error}=await sb.from('user_blocks').insert({blocker_id:u.id,blocked_id:p.id});if(error)showToast(error.message);else{showToast('User blocked');root.classList.add('hidden');}}};
   }
   async function startFriendChat(p){
-    const {data:id,error}=await SB().rpc('create_direct_conversation',{other_user_id:p.id});
-    if(error){showToast('Could not open chat: '+error.message);return;}
+    let id=null;
+    try{
+      if(window.createDirectChat){ id=await window.createDirectChat(p.id); }
+      else{ const {data,error}=await SB().rpc('create_direct_conversation',{other_user_id:p.id}); if(error) throw error; id=data; }
+    }catch(e){ showToast('Could not open chat: '+(e.message||e)); return; }
+    if(!id){ showToast('Could not open chat. Please try again.'); return; }
     await loadChats();await openChat(id,p);
   }
   window.startFriendChat=startFriendChat;

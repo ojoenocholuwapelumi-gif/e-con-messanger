@@ -768,8 +768,9 @@ async function forwardMessage(m){
   const list=bodyEl.querySelector('#fwdList');
   const sendTo=async(convId,label)=>{
     closeAppModal();
-    const {error}=await supabase.from('messages').insert({conversation_id:convId,sender_id:user.id,body});
+    const {data:sent,error}=await supabase.from('messages').insert({conversation_id:convId,sender_id:user.id,body}).select('*').single();
     if(error){ showToast('Could not forward: '+error.message); return; }
+    if(sent&&sent.conversation_id===activeId) await renderMessage(sent).catch(()=>{});
     showToast('Message forwarded to '+label+'.');
     await loadChats().catch(()=>{});
   };
@@ -788,7 +789,7 @@ async function forwardMessage(m){
     for(const p of pals){
       const b=document.createElement('button'); b.type='button'; b.className='picker-item';
       b.innerHTML='<span class="avatar picker-av">'+avatarMarkup(p)+'</span><span class="picker-meta"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username||'')+'</small></span>';
-      b.onclick=async()=>{ const {data:id,error}=await supabase.rpc('create_direct_conversation',{other_user_id:p.id}); if(error){ showToast('Could not open chat: '+error.message); return; } await sendTo(id,p.display_name||p.username); };
+      b.onclick=async()=>{ let fid=null; try{ fid=await createDirectChat(p.id); }catch(e){ showToast('Could not open chat: '+(e.message||e)); return; } await sendTo(fid,p.display_name||p.username); };
       list.append(b);
     }
     if(!chats.length&&!pals.length) list.innerHTML='<div class="note">No chats or friends found. Add friends first to forward messages to them.</div>';
@@ -852,9 +853,7 @@ async function openGroupForm(opts={}){
     try{
       let convId=opts.editId;
       if(!isEdit){
-        const {data:id,error}=await supabase.rpc('create_group_conversation',{group_title:title,member_ids:[...selected]});
-        if(error) throw error;
-        convId=id;
+        convId=await createGroupChat(title,[...selected]);
         if(desc){ const r=await supabase.from('conversations').update({description:desc}).eq('id',convId); if(r.error) console.warn('group description save failed',r.error.message); }
       }else{
         const r=await supabase.from('conversations').update({title,description:desc}).eq('id',convId).select('id');
@@ -925,7 +924,7 @@ async function openAddMembersModal(convId,onSaved){
   };
 }
 async function deleteChatMessage(m,el){if(!confirm('Delete this message for everyone?'))return;let bucket=null,path=null;if(m.body?.startsWith('VOICE_NOTE:')){bucket='voice-notes';path=m.body.slice(11);}else if(m.body?.startsWith('ATTACHMENT:')){try{const meta=JSON.parse(m.body.slice(11));bucket='chat-media';path=meta.path;}catch(_){showToast('Could not read the attachment details.');return;}}if(bucket&&path){const {error:storageError}=await supabase.storage.from(bucket).remove([path]);if(storageError){showToast('Could not delete the attached media: '+storageError.message);return;}}const {data,error}=await supabase.from('messages').delete().eq('id',m.id).eq('sender_id',user.id).select('id');if(error){showToast('Could not delete message: '+error.message);return;}if(!data?.length){showToast('This message could not be deleted.');return;}el.remove();showToast('Message deleted for everyone.');}
-async function uploadChatFiles(files){if(!activeId||!files?.length)return;for(const file of files){if(file.size>50*1024*1024){showToast(file.name+' is over the 50 MB limit.');continue;}const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100)||'attachment';const path=activeId+'/'+user.id+'/'+Date.now()+'-'+safe;const {error:up}=await supabase.storage.from('chat-media').upload(path,file,{contentType:file.type||'application/octet-stream'});if(up){showToast('Upload failed: '+up.message);continue;}const meta={path,name:file.name,mime:file.type||'application/octet-stream',size:file.size};const {error}=await supabase.from('messages').insert({conversation_id:activeId,sender_id:user.id,body:'ATTACHMENT:'+JSON.stringify(meta)});if(error)showToast('Could not send '+file.name+': '+error.message);}}
+async function uploadChatFiles(files){if(!activeId||!files?.length)return;for(const file of files){if(file.size>50*1024*1024){showToast(file.name+' is over the 50 MB limit.');continue;}const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100)||'attachment';const path=activeId+'/'+user.id+'/'+Date.now()+'-'+safe;const {error:up}=await supabase.storage.from('chat-media').upload(path,file,{contentType:file.type||'application/octet-stream'});if(up){showToast('Upload failed: '+up.message);continue;}const meta={path,name:file.name,mime:file.type||'application/octet-stream',size:file.size};const {data:sent,error}=await supabase.from('messages').insert({conversation_id:activeId,sender_id:user.id,body:'ATTACHMENT:'+JSON.stringify(meta)}).select('*').single();if(error)showToast('Could not send '+file.name+': '+error.message);else if(sent&&sent.conversation_id===activeId)await renderMessage(sent).catch(()=>{});}}
 $('chatFiles').onchange=async e=>{const files=[...(e.target.files||[])];e.target.value='';await uploadChatFiles(files);};
 $('sendForm').onsubmit=async e=>{e.preventDefault();const text=$('messageInput').value.trim();if(!text||!activeId)return; $('messageInput').value='';
   if(editingMsg){
@@ -938,9 +937,11 @@ $('sendForm').onsubmit=async e=>{e.preventDefault();const text=$('messageInput')
   }
   let body=text;
   if(replyTo){ body='META:'+JSON.stringify({text, reply:{id:replyTo.id,text:msgText(replyTo).slice(0,200)}}); }
-  const {error}=await supabase.from('messages').insert({conversation_id:activeId,sender_id:user.id,body});
-  if(error){$('messageInput').value=text;showToast(error.message); return;}
+  const {data:sent,error}=await supabase.from('messages').insert({conversation_id:activeId,sender_id:user.id,body}).select('*').single();
+  if(error){$('messageInput').value=text;showToast('Could not send message: '+(error.message||error)); return;}
+  if(sent) await renderMessage(sent).catch(e=>console.warn('render sent message failed',e?.message||e));
   clearComposerState();
+  try{ $('messageInput')?.focus(); }catch(_){}
 };
 
 function showMainView(view){const c=view==='chats';$('groupHub').classList.toggle('hidden',view!=='groups');$('communityHub').classList.toggle('hidden',view!=='community');$('empty').classList.toggle('hidden',!c||!!activeId);$('activeChat').classList.toggle('hidden',!c||!activeId);$('navChats').classList.toggle('active',view==='chats');$('navGroups').classList.toggle('active',view==='groups');$('navCommunity').classList.toggle('active',view==='community');const cp=$('chatsPane'),gp=$('groupsPane'),cop=$('communityPane');if(cp)cp.classList.toggle('hidden',view!=='chats');if(gp)gp.classList.toggle('hidden',view!=='groups');if(cop)cop.classList.toggle('hidden',view!=='community');const app=$('app');if(innerWidth<=860){if(c&&activeId){app.classList.add('mobile-chat');}else if(c){app.classList.remove('mobile-chat');}else{app.classList.add('mobile-chat');}}if(view==='groups')loadGroups();if(view==='community'){loadCommunityPosts();watchCommunityPosts();}}
@@ -972,7 +973,7 @@ function msgMeta(body){
 function msgText(m){ const meta=msgMeta(m.body); if(meta && typeof meta.text==='string') return meta.text; return m.body||''; }
 function escapeHtmlText(s){ return esc(s); }
 
-$('recordVoice').onclick=async()=>{if(!activeId){showToast('Open a conversation first.');return;}if(voiceRecorder?.state==='recording'){voiceRecorder.stop();$('recordVoice').classList.remove('recording');$('recordVoice').textContent='🎙';$('voiceStatus').textContent='Sending…';return;}try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Voice recording is not supported in this browser.');voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});const conversation=activeId;const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(x=>MediaRecorder.isTypeSupported(x));voiceRecorder=new MediaRecorder(voiceStream,mime?{mimeType:mime}:undefined);voiceChunks=[];voiceRecorder.ondataavailable=e=>{if(e.data.size)voiceChunks.push(e.data);};voiceRecorder.onstop=async()=>{try{const type=voiceRecorder.mimeType||'audio/webm',blob=new Blob(voiceChunks,{type});if(blob.size>14*1024*1024)throw Error('Voice note is too large.');const ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm',path=user.id+'/'+conversation+'/'+Date.now()+'.'+ext;const {error:up}=await supabase.storage.from('voice-notes').upload(path,blob,{contentType:type});if(up)throw up;const {error}=await supabase.from('messages').insert({conversation_id:conversation,sender_id:user.id,body:'VOICE_NOTE:'+path});if(error)throw error;$('voiceStatus').textContent='Voice note sent';setTimeout(()=>$('voiceStatus').textContent='',2200);}catch(e){showToast('Could not send voice note: '+e.message);$('voiceStatus').textContent='';}finally{voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;}};voiceRecorder.start();$('recordVoice').classList.add('recording');$('recordVoice').textContent='■';$('voiceStatus').textContent='Recording…';}catch(e){showToast(e.message||'Microphone access failed.');voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;}};
+$('recordVoice').onclick=async()=>{if(!activeId){showToast('Open a conversation first.');return;}if(voiceRecorder?.state==='recording'){voiceRecorder.stop();$('recordVoice').classList.remove('recording');$('recordVoice').textContent='🎙';$('voiceStatus').textContent='Sending…';return;}try{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error('Voice recording is not supported in this browser.');voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});const conversation=activeId;const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(x=>MediaRecorder.isTypeSupported(x));voiceRecorder=new MediaRecorder(voiceStream,mime?{mimeType:mime}:undefined);voiceChunks=[];voiceRecorder.ondataavailable=e=>{if(e.data.size)voiceChunks.push(e.data);};voiceRecorder.onstop=async()=>{try{const type=voiceRecorder.mimeType||'audio/webm',blob=new Blob(voiceChunks,{type});if(blob.size>14*1024*1024)throw Error('Voice note is too large.');const ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm',path=user.id+'/'+conversation+'/'+Date.now()+'.'+ext;const {error:up}=await supabase.storage.from('voice-notes').upload(path,blob,{contentType:type});if(up)throw up;const {data:sent,error}=await supabase.from('messages').insert({conversation_id:conversation,sender_id:user.id,body:'VOICE_NOTE:'+path}).select('*').single();if(error)throw error;if(sent&&sent.conversation_id===activeId)await renderMessage(sent).catch(()=>{});$('voiceStatus').textContent='Voice note sent';setTimeout(()=>$('voiceStatus').textContent='',2200);}catch(e){showToast('Could not send voice note: '+e.message);$('voiceStatus').textContent='';}finally{voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;}};voiceRecorder.start();$('recordVoice').classList.add('recording');$('recordVoice').textContent='■';$('voiceStatus').textContent='Recording…';}catch(e){showToast(e.message||'Microphone access failed.');voiceStream?.getTracks().forEach(t=>t.stop());voiceStream=null;}};
 
 async function renderCommunityAttachment(container,path,name,mime){
   try{
@@ -1208,7 +1209,86 @@ async function loadSuggestions(){
   }catch(e){ console.warn('suggestions failed',e?.message||e); }
 }
 $('suggestionsMore')?.addEventListener('click', ()=>{ suggExpanded=!suggExpanded; loadSuggestions().catch(()=>{}); });
-async function startFriendChat(p){const {data:id,error}=await supabase.rpc('create_direct_conversation',{other_user_id:p.id});if(error){showToast(error.message);return;}await loadChats();await openChat(id,p);}
+async function insertMemberRow(row){
+  let r=await supabase.from('conversation_members').insert(row);
+  if(r.error && /role|column/i.test(r.error.message||'')){
+    const strip=x=>{ const {role,...rest}=x; return rest; };
+    r=await supabase.from('conversation_members').insert(Array.isArray(row)?row.map(strip):strip(row));
+  }
+  return r;
+}
+async function findExistingDirectChat(otherUserId){
+  if(!user||!otherUserId||otherUserId===user.id) return null;
+  try{
+    const {data:mine}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',user.id);
+    const ids=[...new Set((mine||[]).map(x=>x.conversation_id).filter(Boolean))];
+    if(!ids.length) return null;
+    const {data:theirs}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',otherUserId).in('conversation_id',ids);
+    const shared=[...new Set((theirs||[]).map(x=>x.conversation_id).filter(Boolean))];
+    if(!shared.length) return null;
+    const {data:convs}=await supabase.from('conversations').select('id,is_group').in('id',shared).eq('is_group',false);
+    const valid=new Set((convs||[]).map(c=>c.id));
+    for(const cid of shared){
+      if(!valid.has(cid)) continue;
+      const {data:mem}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',cid);
+      if((mem||[]).length===2) return cid;
+    }
+  }catch(e){ console.warn('findExistingDirectChat failed',e?.message||e); }
+  return null;
+}
+async function manualCreateDirectChat(otherUserId){
+  const {data:conv,error:cErr}=await supabase.from('conversations').insert({title:null,is_group:false,created_by:user.id}).select('id').single();
+  if(cErr) throw cErr;
+  const cid=typeof conv==='string'?conv:conv?.id;
+  if(!cid) throw new Error('Could not create the conversation.');
+  const r1=await insertMemberRow({conversation_id:cid,user_id:user.id,role:'owner'});
+  if(r1.error) throw r1.error;
+  const r2=await insertMemberRow({conversation_id:cid,user_id:otherUserId,role:'member'});
+  if(r2.error) throw r2.error;
+  return cid;
+}
+async function createDirectChat(otherUserId){
+  if(!user||!otherUserId) throw new Error('Please sign in again.');
+  if(otherUserId===user.id) throw new Error('You cannot message yourself.');
+  let lastErr=null;
+  try{
+    const {data:id,error}=await supabase.rpc('create_direct_conversation',{other_user_id:otherUserId});
+    if(!error&&id) return typeof id==='string'?id:(id.id||String(id));
+    lastErr=error;
+  }catch(e){ lastErr=e; }
+  console.warn('create_direct_conversation RPC failed; trying fallbacks',lastErr?.message||lastErr);
+  const existing=await findExistingDirectChat(otherUserId).catch(()=>null);
+  if(existing) return existing;
+  try{ return await manualCreateDirectChat(otherUserId); }
+  catch(e){ throw (e&&e.message)?e:(lastErr||e); }
+}
+async function manualCreateGroupChat(title,memberIds){
+  const {data:conv,error:cErr}=await supabase.from('conversations').insert({title,is_group:true,created_by:user.id}).select('id').single();
+  if(cErr) throw cErr;
+  const cid=typeof conv==='string'?conv:conv?.id;
+  if(!cid) throw new Error('Could not create the group.');
+  const r1=await insertMemberRow({conversation_id:cid,user_id:user.id,role:'owner'});
+  if(r1.error) throw r1.error;
+  const others=[...new Set((memberIds||[]).filter(id=>id&&id!==user.id))];
+  if(others.length){
+    const r2=await insertMemberRow(others.map(uid=>({conversation_id:cid,user_id:uid,role:'member'})));
+    if(r2.error) console.warn('group member insert failed',r2.error.message);
+  }
+  return cid;
+}
+async function createGroupChat(title,memberIds){
+  if(!user) throw new Error('Please sign in again.');
+  let lastErr=null;
+  try{
+    const {data:id,error}=await supabase.rpc('create_group_conversation',{group_title:title,member_ids:[...(memberIds||[])]});
+    if(!error&&id) return typeof id==='string'?id:(id.id||String(id));
+    lastErr=error;
+  }catch(e){ lastErr=e; }
+  console.warn('create_group_conversation RPC failed; trying manual create',lastErr?.message||lastErr);
+  try{ return await manualCreateGroupChat(title,memberIds); }
+  catch(e){ throw (e&&e.message)?e:(lastErr||e); }
+}
+async function startFriendChat(p){let id=null;try{id=await createDirectChat(p.id);}catch(e){showToast('Could not open chat: '+(e.message||e));return;}await loadChats();await openChat(id,p);}
 async function searchPeople(){const q=$('search').value.trim();$('searchResults').innerHTML='';if(q.length<2)return;const {data,error}=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').ilike('username','%'+q+'%').neq('id',user.id).limit(12);if(error){$('searchResults').innerHTML='<div class="note">Search is unavailable right now.</div>';return;}for(const p of data||[]){const r=relationshipFor(p.id),el=document.createElement('div');el.className='person';el.innerHTML='<div class="avatar">'+avatarMarkup(p)+'</div><div style="min-width:0;flex:1"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username)+(p.bio?' · '+esc(p.bio):'')+'</small></div><button class="friend-action '+(r?.status==='accepted'?'':'primary')+'">'+(r?.status==='accepted'?'Message':r?.status==='pending'?(r.sender_id===user.id?'Request sent':'Accept'):'Add friend')+'</button>';const b=el.querySelector('button');if(r?.status==='accepted')b.onclick=()=>startFriendChat(p);else if(r?.status==='pending'&&r.recipient_id===user.id)b.onclick=()=>respondFriend(r,p);else if(r?.status==='pending')b.disabled=true;else b.onclick=async()=>{const {error}=await supabase.from('friend_requests').insert({sender_id:user.id,recipient_id:p.id,status:'pending'});if(error){showToast(error.message);return;}showToast('Friend request sent.');await loadFriendData();await searchPeople();};$('searchResults').append(el);}}
 async function refreshUnread(){if(!user||!supabase)return; try{ const {data:members}=await withTimeout(supabase.from('conversation_members').select('conversation_id,last_read_at').eq('user_id',user.id),8000,'Unread load');let total=0;for(const m of members||[]){let q=supabase.from('messages').select('id',{count:'exact',head:true}).eq('conversation_id',m.conversation_id).neq('sender_id',user.id);if(m.last_read_at)q=q.gt('created_at',m.last_read_at);const x=await q,n=x.count||0;total+=n;const b=document.querySelector('[data-unread="'+CSS.escape(m.conversation_id)+'"]');if(b){b.textContent=n;b.classList.toggle('hidden',!n);}}$('unreadTotal').textContent=total;$('unreadLabel').textContent=total===1?'unread message':'unread messages'; }catch(e){ console.warn('refreshUnread failed',e);} }
 async function markConversationRead(id){if(!user||!id||!supabase)return; try{ await supabase.from('conversation_members').update({last_read_at:new Date().toISOString()}).eq('conversation_id',id).eq('user_id',user.id); await refreshUnread(); }catch(e){ console.warn('markConversationRead failed',e);} }
@@ -1297,6 +1377,7 @@ async function openChat(id,p){
   try{ if(location.hash&&location.hash.startsWith('#/')) history.replaceState(null,'',location.pathname+location.search); }catch(_){}
   document.querySelectorAll('.econ-page').forEach(el=>el.classList.add('hidden'));
   $('empty').classList.add('hidden');$('activeChat').classList.remove('hidden');
+  try{ const sf=$('sendForm'); if(sf){ sf.classList.remove('hidden'); sf.removeAttribute('hidden'); } const mi=$('messageInput'); if(mi){ mi.classList.remove('hidden'); mi.removeAttribute('hidden'); mi.removeAttribute('disabled'); } }catch(_){}
   $('chatName').textContent=p.display_name||p.username||'Conversation';
   $('chatHandle').textContent=p.is_group?'Group conversation':((p.username?'@'+p.username:'')+(p.bio?' – '+p.bio:''));
   setAvatar($('chatAvatar'),p);
@@ -1720,7 +1801,15 @@ function wireTypingInput(){
 let callChannel=null, pc=null, localStream=null, currentCall=null, incomingOffer=null, callSignals=[], pendingIce=[];
 let screenStream=null, sharingViaReplace=false;
 const callOutChannels=new Map();
-const rtcConfig={ iceServers:[...(Array.isArray(window.ECON_ICE_SERVERS)&&window.ECON_ICE_SERVERS.length?window.ECON_ICE_SERVERS:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun.nextcloud.com:3478','stun:stun.stunprotocol.org:3478']}])], bundlePolicy:'max-bundle', rtcpMuxPolicy:'required' }; // Add TURN via window.ECON_ICE_SERVERS for NAT-restricted networks.
+const rtcConfig={ iceServers:[...(Array.isArray(window.ECON_ICE_SERVERS)&&window.ECON_ICE_SERVERS.length?window.ECON_ICE_SERVERS:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun.nextcloud.com:3478','stun:stun.stunprotocol.org:3478']}])], bundlePolicy:'max-bundle', rtcpMuxPolicy:'require' }; // Add TURN via window.ECON_ICE_SERVERS for NAT-restricted networks. NOTE: RTCRtcpMuxPolicy enum is 'require'|'negotiate' — 'required' throws in every browser.
+function makePeerConnection(){
+  try{ return new RTCPeerConnection(rtcConfig); }catch(e1){
+    console.warn('RTCPeerConnection with full config failed, retrying with ICE servers only', e1?.message||e1);
+    try{ return new RTCPeerConnection({iceServers:rtcConfig.iceServers}); }catch(e2){
+      try{ return new RTCPeerConnection(); }catch(_){ throw e1; }
+    }
+  }
+}
 function callSupported(){ return !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia); }
 function openCallModal(title,status){ $('callTitle').textContent=title; $('callStatus').textContent=status; $('callModal').classList.remove('hidden'); }
 function closeCallModal(){ $('callModal').classList.add('hidden'); }
@@ -1787,7 +1876,7 @@ async function startCall(kind){
     localStream = await getMedia(kind);
     $('localVideo').srcObject = localStream; $('localVideo').muted=true;
     $('remoteVideo').srcObject = null;
-    pc = new RTCPeerConnection(rtcConfig);
+    pc = makePeerConnection();
     currentCall = {id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), to: activePerson.id, kind, role:'caller'};
     localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
     tuneCallSenders();
@@ -1838,7 +1927,7 @@ async function acceptIncomingCall(){
     await ensureCallChannel();
     localStream = await getMedia(p.kind||'voice');
     $('localVideo').srcObject = localStream; $('localVideo').muted=true; $('remoteVideo').srcObject=null;
-    pc = new RTCPeerConnection(rtcConfig);
+    pc = makePeerConnection();
     currentCall = {id:p.callId, to:p.from, kind:p.kind||'voice', role:'callee'};
     localStream.getTracks().forEach(t=>pc.addTrack(t, localStream));
     tuneCallSenders();
@@ -1942,7 +2031,7 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeSettings(); 
 applyInfoPref();
 
 if(supabase) window.supabase=supabase;window.$=$;window.esc=esc;window.avatarMarkup=avatarMarkup;window.showToast=showToast;
-window.loadFriendData=loadFriendData;window.sendFriendRequest=sendFriendRequest;window.openChat=openChat;window.loadChats=loadChats;window.markConversationRead=markConversationRead;
+window.loadFriendData=loadFriendData;window.sendFriendRequest=sendFriendRequest;window.openChat=openChat;window.loadChats=loadChats;window.markConversationRead=markConversationRead;window.createDirectChat=createDirectChat;window.createGroupChat=createGroupChat;
 window.EconGroups={openCreate:()=>openGroupForm({}),openEdit:(id,onSaved)=>openGroupForm({editId:id,onSaved}),openAddMembers:(id,onSaved)=>openAddMembersModal(id,onSaved),showReactionPop,forwardMessage};
 try{ $('createGroupBtn').onclick=()=>openGroupForm({}); }catch(_){}
 Object.defineProperty(window,'user',{configurable:true,get:()=>user});
