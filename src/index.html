@@ -10,9 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="E-CON">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
 <title>E-CON Messenger</title>
 <script>(function(){try{var t=localStorage.getItem('econ-theme')||'dark';document.documentElement.dataset.theme=t;var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='light'?'#f0f2f5':'#0b141a';}catch(e){document.documentElement.dataset.theme='dark';}})();</script>
 
@@ -189,7 +189,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 
 .boot-error{margin-top:14px;max-width:320px;text-align:center}.boot-error p{margin:0 0 10px;color:var(--muted);font-size:13px;line-height:1.6}.boot-retry{padding:10px 16px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;border:0;cursor:pointer}
 </style>
-<link rel="stylesheet" href="/premium.css">
+<link rel="stylesheet" href="premium.css">
 </head>
 
 <body>
@@ -898,7 +898,7 @@ async function boot(){
   }
 }
 if(!window.__econBootStarted){ window.__econBootStarted=true; boot(); }
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 function showToast(m){$('toastText').textContent=m;$('notificationToast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notificationToast').classList.add('hidden'),6500);}
 $('toastClose').onclick=()=>$('notificationToast').classList.add('hidden');
@@ -1505,8 +1505,8 @@ Object.defineProperty(window,'activePerson',{configurable:true,get:()=>activePer
 window.econOpenEditProfile=()=>openSettings();
 
 </script>
-<script defer src="/social.js"></script>
-<script defer src="/push.js"></script>
-<script defer src="/app-install.js"></script>
-<script defer src="/ui.js"></script>
+<script defer src="social.js"></script>
+<script defer src="push.js"></script>
+<script defer src="app-install.js"></script>
+<script defer src="ui.js"></script>
 </body></html>

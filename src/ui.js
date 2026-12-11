@@ -208,7 +208,7 @@
     try {
       var ctrl = new AbortController();
       var t = setTimeout(function () { ctrl.abort(); }, 6000);
-      var res = await fetch('/manifest.webmanifest?ping=' + Date.now(), { method: 'GET', cache: 'no-store', signal: ctrl.signal });
+      var res = await fetch('manifest.webmanifest?ping=' + Date.now(), { method: 'GET', cache: 'no-store', signal: ctrl.signal });
       clearTimeout(t);
       if (!res || !res.ok) throw new Error('No response');
       showOffline(false);

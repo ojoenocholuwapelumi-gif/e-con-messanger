@@ -1328,4 +1328,61 @@ html[data-motion="reduced"] .bubble,html[data-motion="reduced"] .modal,html[data
 :root[data-theme="light"] .bubble:not(.mine){background:#fff;border-color:var(--line)}
 :root[data-theme="light"] .msg-date-sep{background:rgba(255,255,255,.88)}
 
+/* ============================================================
+   WhatsApp-style chat experience (layout conventions only —
+   no WhatsApp branding, logos or assets)
+   ============================================================ */
+:root{
+  --wa-green:#00a884;
+  --wa-green-dark:#008069;
+  --wa-tick:#53bdeb;
+}
+
+/* Chat wallpaper tones */
+.chat{background-color:#0b141a}
+:root[data-theme="light"] .chat{background-color:#efeae2}
+.chat::before{opacity:.5}
+
+/* Outgoing bubbles: WhatsApp green */
+.bubble.mine{
+  background:linear-gradient(135deg,#006e57,#005c4b);
+  border-color:rgba(255,255,255,.06);
+  box-shadow:0 4px 14px rgba(0,80,68,.35);
+  border-bottom-right-radius:3px;
+}
+:root[data-theme="light"] .bubble.mine{
+  background:#d9fdd3;color:#111b21;
+  border-color:rgba(11,20,26,.08);
+  box-shadow:0 2px 8px rgba(11,20,26,.12);
+}
+:root[data-theme="light"] .bubble.mine time{color:#667781}
+.bubble:not(.mine){border-bottom-left-radius:3px}
+
+/* Read ticks: WhatsApp blue */
+.msg-ticks.read{color:var(--wa-tick)}
+
+/* Unread emphasis: WhatsApp green */
+.chat-unread{background:var(--wa-green);color:#fff;box-shadow:0 4px 12px rgba(0,168,132,.4)}
+.pill{background:var(--wa-green)}
+.chat-item:has(> .chat-unread:not(.hidden)) .chat-time{color:var(--wa-green)}
+:root[data-theme="light"] .chat-item:has(> .chat-unread:not(.hidden)) .chat-time{color:var(--wa-green-dark)}
+.chat-item.active{box-shadow:inset 3px 0 0 var(--wa-green),0 6px 18px rgba(0,0,0,.12)}
+
+/* Composer: fully pill input, green send button, green focus ring */
+#messageInput{border-radius:24px}
+#messageInput:focus{border-color:rgba(0,168,132,.55);box-shadow:0 0 0 4px rgba(0,168,132,.14)}
+#sendForm button[type="submit"],#sendBtn,.send-btn{
+  background:linear-gradient(135deg,#00b894,#008069);color:#fff;
+}
+
+/* Typing indicator: incoming bubble with dots */
+#typingIndicator:not(:empty){
+  display:inline-flex;align-items:center;width:fit-content;
+  background:var(--theirs);border:1px solid var(--line);
+  border-radius:14px;border-bottom-left-radius:4px;
+  padding:10px 14px;margin:6px 18px 2px;
+  box-shadow:0 2px 8px rgba(2,6,18,.14);
+}
+:root[data-theme="light"] #typingIndicator:not(:empty){background:#fff}
+
 
