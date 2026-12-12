@@ -71,6 +71,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 .chat-unread{margin-left:auto;background:var(--accent);color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:10px;display:grid;place-items:center;padding:0 5px}
 .friend-action{padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;background:var(--panel3);color:var(--text);border:1px solid var(--line2);white-space:nowrap}
 .friend-action.primary{background:var(--accent);color:#fff;border-color:transparent}
+.person-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
 .friend-meta{min-width:0;flex:1}
 .note{padding:14px 16px;color:var(--muted);font-size:13px;line-height:1.6}
 .side-bottom{margin-top:auto;padding:12px;border-top:1px solid var(--line);display:grid;gap:8px;background:var(--panel)}
@@ -578,7 +579,7 @@ function withTimeout(promise, ms, label='Operation'){
   return Promise.race([Promise.resolve(promise), timeout]).finally(()=>clearTimeout(t));
 }
 function safe(fn, label){ return Promise.resolve().then(fn).catch(e=>{ console.warn(label||'Noncritical error', e); }); }
-let user=null,profile=null,signup=false,activeId=null,activePerson=null,channel=null,searchTimer=null,pendingAvatar=null;
+let user=null,profile=null,signup=false,activeId=null,activePerson=null,channel=null,searchTimer=null,pendingAvatar=null,_communityLoadSeq=0;
 let friendRows=[],globalMessagesChannel=null,friendEventsChannel=null,toastTimer=null,newProfilesChannel=null;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const initials=s=>{const t=(s||'E').trim();const w=t.split(/[\s\-_.]+/).filter(Boolean);return ((w[0]?.[0]||'E')+(w[1]?.[0]??w[0]?.[1]??'')).toUpperCase();};
@@ -1890,10 +1891,12 @@ function shareCommunityPost(post){
   };
 }
 async function loadCommunityPosts(){
+  const loadSeq=++_communityLoadSeq;
   const box=$('communityFeed'); if(!box) return;
   if(!user || !supabase){ box.innerHTML='<div class="note">Sign in to view community posts.</div>'; return; }
   box.innerHTML='<div class="note">Loading posts…</div>';
   const {data:posts,error}=await supabase.from('community_posts').select('*').order('created_at',{ascending:false}).limit(60);
+  if(loadSeq!==_communityLoadSeq)return;
   if(error){ console.warn('loadCommunityPosts failed', error.message); box.textContent='Could not load community posts: '+error.message; return; }
   box.innerHTML='';
   if(!posts?.length){box.innerHTML='<div class="note">No posts yet. Be the first to share something with the community.</div>';return;}
@@ -1904,7 +1907,10 @@ async function loadCommunityPosts(){
     if(pErr) console.warn('Community profile lookup failed', pErr.message);
     byId=Object.fromEntries((profiles||[]).map(p=>[p.id,p]));
   }
+  if(loadSeq!==_communityLoadSeq)return;
+  const renderedPostIds=new Set();
   for(const post of posts){
+    if(post.id&&renderedPostIds.has(post.id))continue;
     const p=byId[post.author_id]||{display_name:'E-CON member',username:''};
     const card=document.createElement('article');card.className='community-post'; card.dataset.postId=post.id||''; card.id='community-post-'+post.id;
     const head=document.createElement('div');head.className='community-post-head';
@@ -1935,6 +1941,8 @@ async function loadCommunityPosts(){
     card.append(actions);
     const reactions=document.createElement('div'); reactions.className='community-reactions'; reactions.dataset.postReactions=post.id; card.append(reactions);
     const comments=document.createElement('div'); comments.className='community-comment-box hidden'; comments.dataset.postComments=post.id; card.append(comments);
+    if(loadSeq!==_communityLoadSeq)return;
+    if(post.id)renderedPostIds.add(post.id);
     box.append(card);
   }
   const postIds=posts.map(p=>p.id).filter(Boolean);
@@ -1981,13 +1989,15 @@ $('communityFile').onchange=e=>renderCommunityFileSelection(e.target.files?.[0]|
 let _communityPosting=false;
 $('communityPostForm').onsubmit=async e=>{
   e.preventDefault();
-  if(_communityPosting) return;
+  const form=$('communityPostForm');
+  if(_communityPosting||form.dataset.posting==='true') return;
   if(!user || !supabase){ showToast('Please sign in again.'); return; }
   const body=$('communityPostText').value.trim();
   const file=$('communityFile').files?.[0];
   if(!body&&!file){showToast('Write something or attach a file first.');return;}
   if(file&&file.size>50*1024*1024){showToast('Files must be 50 MB or smaller.');return;}
-  const submitBtn = $('communityPostForm')?.querySelector('button[type="submit"],button:not([type])');
+  const submitBtn = form?.querySelector('button[type="submit"],button:not([type])');
+  form.dataset.posting='true';
   _communityPosting=true; if(submitBtn){ submitBtn.disabled=true; submitBtn.dataset.origText=submitBtn.textContent; submitBtn.textContent='Posting…'; }
   try{
     let attachment_path=null;
@@ -2002,12 +2012,13 @@ $('communityPostForm').onsubmit=async e=>{
     if(error){ console.warn('Community post insert failed', error.message, error.details||'', error.hint||''); showToast('Could not publish post: '+error.message); return; }
     $('communityPostText').value=''; clearCommunityComposerFile();
     showToast('Your community post is live.');
-    await loadCommunityPosts();
+    scheduleCommunityReload();
   }catch(err){
     console.warn('Community post failed', err?.message||err);
     showToast('Could not publish post. Please try again.');
   }finally{
     _communityPosting=false;
+    form.dataset.posting='false';
     if(submitBtn){ submitBtn.disabled=false; submitBtn.textContent=submitBtn.dataset.origText||'Post'; }
   }
 };
@@ -2377,7 +2388,58 @@ async function createGroupChat(title,memberIds){
   catch(e){ throw (e&&e.message)?e:(lastErr||e); }
 }
 async function startFriendChat(p){let id=null;try{id=await createDirectChat(p.id);}catch(e){showToast('Could not open chat: '+(e.message||e));return;}await loadChats();await openChat(id,p);}
-async function searchPeople(){const q=$('search').value.trim();$('searchResults').innerHTML='';if(q.length<2)return;const {data,error}=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').ilike('username','%'+q+'%').neq('id',user.id).limit(12);if(error){$('searchResults').innerHTML='<div class="note">Search is unavailable right now.</div>';return;}for(const p of data||[]){const r=relationshipFor(p.id),el=document.createElement('div');el.className='person';el.innerHTML='<div class="avatar">'+avatarMarkup(p)+'</div><div style="min-width:0;flex:1"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username)+(p.bio?' · '+esc(p.bio):'')+'</small></div><button class="friend-action '+(r?.status==='accepted'?'':'primary')+'">'+(r?.status==='accepted'?'Message':r?.status==='pending'?(r.sender_id===user.id?'Request sent':'Accept'):'Add friend')+'</button>';const b=el.querySelector('button');if(r?.status==='accepted')b.onclick=()=>startFriendChat(p);else if(r?.status==='pending'&&r.recipient_id===user.id)b.onclick=()=>respondFriend(r,p);else if(r?.status==='pending')b.disabled=true;else b.onclick=async()=>{const {error}=await supabase.from('friend_requests').insert({sender_id:user.id,recipient_id:p.id,status:'pending'});if(error){showToast(error.message);return;}showToast('Friend request sent.');await loadFriendData();await searchPeople();};$('searchResults').append(el);}}
+async function searchPeople(){
+  const q=$('search').value.trim();
+  $('searchResults').innerHTML='';
+  if(q.length<2)return;
+  const {data,error}=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').ilike('username','%'+q+'%').neq('id',user.id).limit(12);
+  if(error){$('searchResults').innerHTML='<div class="note">Search is unavailable right now.</div>';return;}
+  for(const p of data||[]){
+    const r=relationshipFor(p.id);
+    const el=document.createElement('div');
+    el.className='person';
+    el.innerHTML='<div class="avatar">'+avatarMarkup(p)+'</div><div style="min-width:0;flex:1"><strong>'+esc(p.display_name||p.username)+'</strong><small>@'+esc(p.username)+(p.bio?' · '+esc(p.bio):'')+'</small></div>';
+    const actions=document.createElement('div');
+    actions.className='person-actions';
+    const message=document.createElement('button');
+    message.type='button';
+    message.className='friend-action primary';
+    message.textContent='Message';
+    message.onclick=()=>startFriendChat(p);
+    actions.append(message);
+    if(r?.status==='pending'&&r.recipient_id===user.id){
+      const accept=document.createElement('button');
+      accept.type='button';
+      accept.className='friend-action';
+      accept.textContent='Accept';
+      accept.onclick=()=>respondFriend(r,p);
+      actions.append(accept);
+    }else if(r?.status==='pending'){
+      const pending=document.createElement('button');
+      pending.type='button';
+      pending.className='friend-action';
+      pending.textContent='Request sent';
+      pending.disabled=true;
+      actions.append(pending);
+    }else if(r?.status!=='accepted'){
+      const add=document.createElement('button');
+      add.type='button';
+      add.className='friend-action';
+      add.textContent='Add friend';
+      add.onclick=async()=>{
+        add.disabled=true;
+        const {error:requestError}=await supabase.from('friend_requests').insert({sender_id:user.id,recipient_id:p.id,status:'pending'});
+        if(requestError){add.disabled=false;showToast(requestError.message);return;}
+        showToast('Friend request sent.');
+        await loadFriendData();
+        await searchPeople();
+      };
+      actions.append(add);
+    }
+    el.append(actions);
+    $('searchResults').append(el);
+  }
+}
 async function refreshUnread(){
   if(!user||!supabase) return;
   try{
@@ -3410,6 +3472,33 @@ function sendSignal(toUserId, data){
   queue.push(payload); callOutQueues.set(toUserId,queue);
   ensureOutCallChannel(toUserId);
 }
+async function notifyCallRecipients(userIds,conversationId,callId,kind,group){
+  if(!supabase||!userIds.length)return;
+  const {data,error}=await supabase.auth.getSession();
+  if(error)throw error;
+  const token=data?.session?.access_token;
+  if(!token)throw new Error('Your session expired. Sign in again to send call alerts.');
+  const batches=[];
+  for(let i=0;i<userIds.length;i+=50)batches.push(userIds.slice(i,i+50));
+  const results=await Promise.all(batches.map(async ids=>{
+    const response=await fetch('/api/call-notify',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({
+        conversation_id:conversationId,
+        call_id:callId,
+        kind,
+        group:!!group,
+        user_ids:ids
+      })
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||'Call alert request failed ('+response.status+').');
+    return result;
+  }));
+  const sent=results.reduce((total,result)=>total+(Number(result.sent)||0),0);
+  if(!sent)showToast('Call started, but the recipient has not enabled phone notifications on this device.');
+}
 async function sendEndSignal(call){
   if(!call?.to) return;
   const payload=callSignalPayload({type:'end',callId:call.id});
@@ -3568,6 +3657,11 @@ async function startCall(kind){
     setCallStatus('Calling '+call.peerName+'…');
     try{ window.econSounds?.startCall('outgoing'); }catch(_){}
     sendSignal(call.to,{type:'offer',callId:call.id,kind:call.kind,sdp:call.localOffer});
+    notifyCallRecipients([call.to],call.conversationId,call.id,call.kind,false)
+      .catch(error=>{
+        console.warn('Call push alert failed',error?.message||error);
+        showToast('Call started, but its off-app alert could not be sent.');
+      });
     call.eligible=true;
     scheduleOfferRetries(call);
     call.ringTimer=setTimeout(()=>{
@@ -4024,6 +4118,11 @@ async function startGroupCall(kind, groupId, title){
     call.localStream=localStream;
     renderGroupGallery(); updateGroupCallStatus();
     sendGroupTo(ids,{type:'group-invite',kind:call.kind,title:groupTitle,participants:groupParticipantPayload()});
+    notifyCallRecipients(ids,gid,call.id,call.kind,true)
+      .catch(error=>{
+        console.warn('Group call push alert failed',error?.message||error);
+        showToast('Group call started, but its off-app alert could not be sent.');
+      });
   }catch(e){
     console.error('Could not start group call',e);
     showToast('Could not start group call: '+(e?.message||e));

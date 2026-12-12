@@ -1,4 +1,4 @@
-const CACHE_NAME='econ-app-shell-v17';
+const CACHE_NAME='econ-app-shell-v18';
 const APP_SHELL=[
   '/','/index.html','/premium.css','/ui.js','/manifest.webmanifest',
   '/social.js','/push.js','/app-install.js','/logo.png',
@@ -72,7 +72,13 @@ self.addEventListener('push',event=>{
       badge:'/logo.png',
       tag:String(payload.tag||'econ-notification'),
       renotify:true,
-      data:{url:typeof payload.url==='string'&&payload.url.startsWith('/')?payload.url:'/'}
+      vibrate:payload.type==='incoming_call'?[250,100,250,100,250]:undefined,
+      requireInteraction:payload.type==='incoming_call',
+      data:{
+        url:typeof payload.url==='string'&&payload.url.startsWith('/')?payload.url:'/',
+        type:payload.type||'notification',
+        callId:payload.callId||null
+      }
     }
   ));
 });

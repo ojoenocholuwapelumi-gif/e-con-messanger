@@ -1490,6 +1490,66 @@ create trigger messages_push_webhook
   after insert on public.messages
   for each row execute function public.queue_message_push();
 
+create or replace function public.queue_friend_request_push()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_url text;
+  v_secret text;
+  v_sender_name text;
+begin
+  if new.status <> 'pending' then
+    return new;
+  end if;
+
+  begin
+    select decrypted_secret into v_url
+      from vault.decrypted_secrets where name = 'push_webhook_url';
+    select decrypted_secret into v_secret
+      from vault.decrypted_secrets where name = 'push_webhook_secret';
+  exception when others then
+    return new;
+  end;
+  if v_url is null or v_url = '' or v_secret is null or v_secret = '' then
+    return new;
+  end if;
+
+  select coalesce(nullif(p.display_name, ''), nullif(p.username, ''), 'Someone')
+    into v_sender_name
+    from public.profiles p
+   where p.id = new.sender_id;
+  v_sender_name := coalesce(v_sender_name, 'Someone');
+
+  begin
+    perform net.http_post(
+      url := v_url,
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'Authorization', 'Bearer ' || v_secret
+      ),
+      body := jsonb_build_object(
+        'user_id', new.recipient_id,
+        'title', 'New friend request',
+        'body', v_sender_name || ' sent you a friend request.',
+        'url', '/',
+        'tag', 'econ-friend-' || new.id::text
+      )
+    );
+  exception when others then
+    null; -- never block a friend request because push fan-out failed
+  end;
+  return new;
+end;
+$$;
+
+drop trigger if exists friend_requests_push_webhook on public.friend_requests;
+create trigger friend_requests_push_webhook
+  after insert on public.friend_requests
+  for each row execute function public.queue_friend_request_push();
+
 -- ============================================================================
 -- DASHBOARD-ONLY FOLLOW-UPS (cannot be done in SQL)
 --   1. Authentication -> Providers/Templates: configure the signup

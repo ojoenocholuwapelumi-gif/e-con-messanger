@@ -57,7 +57,8 @@ Content-Type: application/json
 
 ## Still requires external configuration / real-device testing
 
-- **Push delivery trigger**: included in the SQL (section 9) — a `messages` INSERT trigger posts to `/api/send-push` via pg_net. One-time setup: Supabase Dashboard → Project Settings → Vault → add secrets `push_webhook_url` (https://YOUR-DOMAIN/api/send-push) and `push_webhook_secret` (same value as `PUSH_SECRET`). Until set, it is a silent no-op.
+- **Message and friend-request push triggers**: included in the SQL (section 9) — inserts post to `/api/send-push` via pg_net. One-time setup: Supabase Dashboard → Project Settings → Vault → add `push_webhook_url` (https://YOUR-DOMAIN/api/send-push) and `push_webhook_secret` (same value as `PUSH_SECRET`). Until those secrets exist, these triggers are a silent no-op.
+- **Call push alerts**: `/api/call-notify` sends a Web Push alert when a direct or group call starts. It uses the existing Supabase service-role and VAPID server environment variables; no database schema change is required. Each recipient must enable phone notifications in the app on their device. Tapping the alert opens the app; the browser must resume for the actual WebRTC call.
 - **TURN for calls**: ICE config ships several public STUN servers and accepts a `window.ECON_ICE_SERVERS` override; restrictive NATs still need TURN credentials for guaranteed connectivity.
 - **Real-device tests**: WebRTC calls, push on Android Chrome/iOS Safari, PWA install, realtime under poor networks were not testable from the dev machine.
 - **Live Supabase run**: the SQL was grammar-validated locally but not executed against the live project — run it in the SQL Editor and smoke-test sign-up, messaging, reactions, and file uploads afterwards.
