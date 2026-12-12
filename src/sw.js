@@ -1,7 +1,7 @@
-const CACHE_NAME='econ-app-shell-v16';
+const CACHE_NAME='econ-app-shell-v17';
 const APP_SHELL=[
   '/','/index.html','/premium.css','/ui.js','/manifest.webmanifest',
-  '/social.js','/push.js','/app-install.js','/logo.png','/icon.svg',
+  '/social.js','/push.js','/app-install.js','/logo.png',
   '/icon-192.png','/icon-512.png','/icon-maskable-512.png','/apple-touch-icon.png'
 ];
 

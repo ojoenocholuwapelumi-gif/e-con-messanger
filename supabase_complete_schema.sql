@@ -33,7 +33,7 @@
 --     backfill at the very end of this file.
 -- ============================================================================
 
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ----------------------------------------------------------------------------
 -- 0. Small helpers
@@ -259,7 +259,7 @@ begin
       add constraint community_comments_parent_id_fkey
       foreign key (parent_id) references public.community_comments (id) on delete cascade;
   end if;
-exception when others then
+exception when foreign_key_violation then
   raise notice 'community_comments parent constraint skipped: %', sqlerrm;
 end $$;
 
@@ -290,7 +290,9 @@ alter table public.user_presence
 do $$
 begin
   if not exists (
-    select 1 from pg_constraint where conname = 'push_subscriptions_endpoint_key'
+    select 1 from pg_constraint
+    where conname = 'push_subscriptions_endpoint_key'
+      and conrelid = 'public.push_subscriptions'::regclass
   ) and not exists (
     select 1 from pg_indexes where schemaname = 'public'
       and tablename = 'push_subscriptions' and indexdef ilike '%unique%endpoint%'
@@ -298,7 +300,7 @@ begin
     alter table public.push_subscriptions
       add constraint push_subscriptions_endpoint_key unique (endpoint);
   end if;
-exception when unique_violation or others then
+exception when unique_violation then
   raise notice 'push_subscriptions endpoint unique constraint skipped (duplicate endpoints exist)';
 end $$;
 
@@ -308,6 +310,12 @@ end $$;
 alter table public.message_reactions
   add column if not exists conversation_id uuid references public.conversations (id) on delete cascade,
   add column if not exists created_at timestamptz not null default now();
+
+update public.message_reactions mr
+set conversation_id = m.conversation_id
+from public.messages m
+where m.id = mr.message_id
+  and mr.conversation_id is distinct from m.conversation_id;
 
 alter table public.story_views
   add column if not exists viewed_at timestamptz not null default now();
@@ -339,14 +347,31 @@ alter table public.profiles
 do $$
 begin
   if not exists (
-    select 1 from pg_constraint where conname = 'message_reactions_pkey'
+    select 1 from pg_constraint
+    where conrelid = 'public.message_reactions'::regclass
+      and contype = 'p'
   ) then
     alter table public.message_reactions
       add constraint message_reactions_pkey
       primary key (message_id, user_id, emoji);
   end if;
-exception when others then
+exception when unique_violation or not_null_violation or undefined_column then
   raise notice 'message_reactions PK skipped (%)', sqlerrm;
+end $$;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.community_reactions'::regclass
+      and contype = 'p'
+  ) then
+    alter table public.community_reactions
+      add constraint community_reactions_pkey
+      primary key (post_id, user_id, emoji);
+  end if;
+exception when unique_violation or not_null_violation or undefined_column then
+  raise notice 'community_reactions PK skipped (%)', sqlerrm;
 end $$;
 
 -- ----------------------------------------------------------------------------
@@ -363,7 +388,8 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.conversation_members cm
-    where cm.conversation_id = p_conversation and cm.user_id = p_user
+    where p_user = auth.uid()
+      and cm.conversation_id = p_conversation and cm.user_id = p_user
   );
 $$;
 
@@ -374,11 +400,27 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.conversation_members cm
-    where cm.conversation_id = p_conversation and cm.user_id = p_user
-    and cm.role in ('admin','owner')
+    join public.conversations c on c.id = cm.conversation_id
+    where p_user = auth.uid()
+      and cm.conversation_id = p_conversation and cm.user_id = p_user
+      and c.is_group
+      and cm.role in ('admin','owner')
   ) or exists (
     select 1 from public.conversations c
-    where c.id = p_conversation and c.is_group and c.created_by = p_user
+    where p_user = auth.uid()
+      and c.id = p_conversation and c.is_group and c.created_by = p_user
+  );
+$$;
+
+create or replace function public.is_direct_conversation_creator(
+  p_conversation uuid, p_user uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select p_user = auth.uid() and exists (
+    select 1 from public.conversations c
+    where c.id = p_conversation
+      and not c.is_group
+      and c.created_by = p_user
   );
 $$;
 
@@ -387,7 +429,8 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.friend_requests fr
-    where fr.status = 'accepted'
+    where (p_a = auth.uid() or p_b = auth.uid())
+      and fr.status = 'accepted'
       and ((fr.sender_id = p_a and fr.recipient_id = p_b)
         or (fr.sender_id = p_b and fr.recipient_id = p_a))
   );
@@ -398,8 +441,10 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.user_blocks ub
-    where (ub.blocker_id = p_a and ub.blocked_id = p_b)
+    where (p_a = auth.uid() or p_b = auth.uid())
+      and ((ub.blocker_id = p_a and ub.blocked_id = p_b)
        or (ub.blocker_id = p_b and ub.blocked_id = p_a)
+      )
   );
 $$;
 
@@ -411,6 +456,10 @@ as $$
 declare
   v_is_group boolean;
 begin
+  if p_user is distinct from auth.uid()
+     or not public.is_conversation_member(p_conversation, p_user) then
+    return false;
+  end if;
   select c.is_group into v_is_group
   from public.conversations c
   where c.id = p_conversation;
@@ -429,7 +478,8 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.community_members cm
-    where cm.community_id = p_community and cm.user_id = p_user
+    where p_user = auth.uid()
+      and cm.community_id = p_community and cm.user_id = p_user
   );
 $$;
 
@@ -438,13 +488,32 @@ returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.community_members cm
-    where cm.community_id = p_community and cm.user_id = p_user
+    where p_user = auth.uid()
+      and cm.community_id = p_community and cm.user_id = p_user
       and cm.role in ('admin','owner')
   ) or exists (
     select 1 from public.communities c
-    where c.id = p_community and c.created_by = p_user
+    where p_user = auth.uid()
+      and c.id = p_community and c.created_by = p_user
   );
 $$;
+
+revoke all on function public.is_conversation_member(uuid, uuid) from public, anon;
+revoke all on function public.is_group_admin(uuid, uuid) from public, anon;
+revoke all on function public.is_direct_conversation_creator(uuid, uuid) from public, anon;
+revoke all on function public.are_friends(uuid, uuid) from public, anon;
+revoke all on function public.has_blocked(uuid, uuid) from public, anon;
+revoke all on function public.direct_chat_not_blocked(uuid, uuid) from public, anon;
+revoke all on function public.is_community_member(uuid, uuid) from public, anon;
+revoke all on function public.is_community_admin(uuid, uuid) from public, anon;
+grant execute on function public.is_conversation_member(uuid, uuid) to authenticated;
+grant execute on function public.is_group_admin(uuid, uuid) to authenticated;
+grant execute on function public.is_direct_conversation_creator(uuid, uuid) to authenticated;
+grant execute on function public.are_friends(uuid, uuid) to authenticated;
+grant execute on function public.has_blocked(uuid, uuid) to authenticated;
+grant execute on function public.direct_chat_not_blocked(uuid, uuid) to authenticated;
+grant execute on function public.is_community_member(uuid, uuid) to authenticated;
+grant execute on function public.is_community_admin(uuid, uuid) to authenticated;
 
 -- ----------------------------------------------------------------------------
 -- 3. Indexes (hot paths: message history, chat list, unread counts, feeds)
@@ -460,7 +529,7 @@ begin
     on public.message_reactions (conversation_id);
   create index if not exists reactions_message_idx
     on public.message_reactions (message_id);
-exception when undefined_column or others then
+exception when undefined_column then
   raise notice 'message_reactions indexes skipped (%)', sqlerrm;
 end $$;
 create index if not exists members_user_idx
@@ -492,11 +561,17 @@ create index if not exists stories_user_idx
 -- Wrapped so a legacy DB with pre-existing duplicates does not abort the run.
 do $$
 begin
-  create unique index friend_requests_pair_live_uidx
-    on public.friend_requests
-       (least(sender_id, recipient_id), greatest(sender_id, recipient_id))
-    where status in ('pending','accepted');
-exception when unique_violation or others then
+  if not exists (
+    select 1 from pg_indexes
+    where schemaname = 'public'
+      and indexname = 'friend_requests_pair_live_uidx'
+  ) then
+    create unique index friend_requests_pair_live_uidx
+      on public.friend_requests
+         (least(sender_id, recipient_id), greatest(sender_id, recipient_id))
+      where status in ('pending','accepted');
+  end if;
+exception when unique_violation then
   raise notice 'friend_requests_pair_live_uidx skipped (duplicate live pairs exist)';
 end $$;
 
@@ -574,6 +649,24 @@ drop trigger if exists set_communities_updated_at on public.communities;
 create trigger set_communities_updated_at before update on public.communities
   for each row execute function public.set_updated_at();
 
+create or replace function public.guard_conversation_update()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.is_group is distinct from old.is_group
+     or new.created_by is distinct from old.created_by then
+    raise exception 'Conversation identity fields cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_conversation_update on public.conversations;
+create trigger guard_conversation_update
+  before update on public.conversations
+  for each row execute function public.guard_conversation_update();
+
 -- Keep conversations.updated_at fresh so the chat list sorts by activity.
 -- (The app previously relied on updated_at being maintained the same way.)
 create or replace function public.touch_conversation()
@@ -600,10 +693,8 @@ create or replace function public.fill_reaction_conversation()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
-  if new.conversation_id is null then
-    select conversation_id into new.conversation_id
-    from public.messages where id = new.message_id;
-  end if;
+  select conversation_id into new.conversation_id
+  from public.messages where id = new.message_id;
   return new;
 end;
 $$;
@@ -613,12 +704,95 @@ create trigger fill_reaction_conversation
   before insert on public.message_reactions
   for each row execute function public.fill_reaction_conversation();
 
+create or replace function public.guard_message_update()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.id is distinct from old.id
+     or new.conversation_id is distinct from old.conversation_id
+     or new.sender_id is distinct from old.sender_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Message identity fields cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_message_update on public.messages;
+create trigger guard_message_update
+  before update on public.messages
+  for each row execute function public.guard_message_update();
+
+create or replace function public.guard_message_reaction_update()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.message_id is distinct from old.message_id
+     or new.user_id is distinct from old.user_id
+     or new.emoji is distinct from old.emoji
+     or new.conversation_id is distinct from old.conversation_id then
+    raise exception 'Message reaction identity fields cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_message_reaction_update on public.message_reactions;
+create trigger guard_message_reaction_update
+  before update on public.message_reactions
+  for each row execute function public.guard_message_reaction_update();
+
+create or replace function public.guard_friend_request_update()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if auth.uid() is null then return new; end if;
+  if new.sender_id is distinct from old.sender_id
+     or new.recipient_id is distinct from old.recipient_id
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Friend request participants cannot be changed';
+  end if;
+  if auth.uid() <> old.recipient_id
+     or old.status <> 'pending'
+     or new.status not in ('accepted','declined') then
+    raise exception 'Only the recipient can respond to a pending friend request';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_friend_request_update on public.friend_requests;
+create trigger guard_friend_request_update
+  before update on public.friend_requests
+  for each row execute function public.guard_friend_request_update();
+
+create or replace function public.guard_community_member_update()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.community_id is distinct from old.community_id
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Community membership identity cannot be changed';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists guard_community_member_update on public.community_members;
+create trigger guard_community_member_update
+  before update on public.community_members
+  for each row execute function public.guard_community_member_update();
+
 -- Members may update their own last_read_at, but only group admins (or the
 -- service role, auth.uid() is null) may change roles.
 create or replace function public.guard_member_role()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
+  if new.conversation_id is distinct from old.conversation_id
+     or new.user_id is distinct from old.user_id then
+    raise exception 'Conversation membership identity cannot be changed';
+  end if;
   if new.role is distinct from old.role
      and auth.uid() is not null
      and not public.is_group_admin(new.conversation_id, auth.uid()) then
@@ -673,7 +847,8 @@ create policy profiles_update on public.profiles
 drop policy if exists conversations_select on public.conversations;
 create policy conversations_select on public.conversations
   for select to authenticated
-  using (public.is_conversation_member(id, auth.uid()));
+  using (created_by = auth.uid()
+         or public.is_conversation_member(id, auth.uid()));
 drop policy if exists conversations_insert on public.conversations;
 create policy conversations_insert on public.conversations
   for insert to authenticated with check (created_by = auth.uid());
@@ -697,8 +872,31 @@ create policy conversation_members_select on public.conversation_members
 drop policy if exists conversation_members_insert on public.conversation_members;
 create policy conversation_members_insert on public.conversation_members
   for insert to authenticated
-  with check (user_id = auth.uid()
-              or public.is_group_admin(conversation_id, auth.uid()));
+  with check (
+    (
+      public.is_group_admin(conversation_id, auth.uid())
+      and (
+        user_id = auth.uid()
+        or (
+          public.are_friends(auth.uid(), user_id)
+          and not public.has_blocked(auth.uid(), user_id)
+        )
+      )
+    )
+    or (
+      user_id = auth.uid()
+      and public.is_direct_conversation_creator(conversation_id, auth.uid())
+    )
+    or (
+      user_id <> auth.uid()
+      and public.is_direct_conversation_creator(conversation_id, auth.uid())
+      and (
+        select count(*) from public.conversation_members cm
+        where cm.conversation_id = conversation_members.conversation_id
+      ) = 1
+      and not public.has_blocked(auth.uid(), user_id)
+    )
+  );
 drop policy if exists conversation_members_update on public.conversation_members;
 create policy conversation_members_update on public.conversation_members
   for update to authenticated
@@ -725,7 +923,10 @@ create policy messages_insert on public.messages
 drop policy if exists messages_update on public.messages;
 create policy messages_update on public.messages
   for update to authenticated
-  using (sender_id = auth.uid()) with check (sender_id = auth.uid());
+  using (sender_id = auth.uid()
+         and public.is_conversation_member(conversation_id, auth.uid()))
+  with check (sender_id = auth.uid()
+              and public.is_conversation_member(conversation_id, auth.uid()));
 drop policy if exists messages_delete on public.messages;
 create policy messages_delete on public.messages
   for delete to authenticated
@@ -745,7 +946,10 @@ create policy message_reactions_insert on public.message_reactions
 drop policy if exists message_reactions_update on public.message_reactions;
 create policy message_reactions_update on public.message_reactions
   for update to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid()
+         and public.is_conversation_member(conversation_id, auth.uid()))
+  with check (user_id = auth.uid()
+              and public.is_conversation_member(conversation_id, auth.uid()));
 drop policy if exists message_reactions_delete on public.message_reactions;
 create policy message_reactions_delete on public.message_reactions
   for delete to authenticated using (user_id = auth.uid());
@@ -759,6 +963,7 @@ drop policy if exists friend_requests_insert on public.friend_requests;
 create policy friend_requests_insert on public.friend_requests
   for insert to authenticated
   with check (sender_id = auth.uid() and sender_id <> recipient_id
+              and status = 'pending'
               and not public.has_blocked(auth.uid(), recipient_id));
 drop policy if exists friend_requests_update on public.friend_requests;
 create policy friend_requests_update on public.friend_requests
@@ -793,12 +998,15 @@ create policy community_members_select on public.community_members
 drop policy if exists community_members_insert on public.community_members;
 create policy community_members_insert on public.community_members
   for insert to authenticated
-  with check (user_id = auth.uid() or public.is_community_admin(community_id, auth.uid()));
+  with check (
+    (user_id = auth.uid() and role = 'member')
+    or public.is_community_admin(community_id, auth.uid())
+  );
 drop policy if exists community_members_update on public.community_members;
 create policy community_members_update on public.community_members
   for update to authenticated
-  using (user_id = auth.uid() or public.is_community_admin(community_id, auth.uid()))
-  with check (user_id = auth.uid() or public.is_community_admin(community_id, auth.uid()));
+  using (public.is_community_admin(community_id, auth.uid()))
+  with check (public.is_community_admin(community_id, auth.uid()));
 drop policy if exists community_members_delete on public.community_members;
 create policy community_members_delete on public.community_members
   for delete to authenticated
@@ -825,7 +1033,18 @@ create policy community_comments_select on public.community_comments
   for select to authenticated using (true);
 drop policy if exists community_comments_insert on public.community_comments;
 create policy community_comments_insert on public.community_comments
-  for insert to authenticated with check (author_id = auth.uid());
+  for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and (
+      parent_id is null
+      or exists (
+        select 1 from public.community_comments parent
+        where parent.id = community_comments.parent_id
+          and parent.post_id = community_comments.post_id
+      )
+    )
+  );
 drop policy if exists community_comments_delete on public.community_comments;
 create policy community_comments_delete on public.community_comments
   for delete to authenticated using (author_id = auth.uid());
@@ -938,14 +1157,33 @@ drop policy if exists user_blocks_delete on public.user_blocks;
 create policy user_blocks_delete on public.user_blocks
   for delete to authenticated using (blocker_id = auth.uid());
 
+grant usage on schema public to authenticated;
+grant select, insert, update on table public.profiles to authenticated;
+grant select, insert, update, delete on table public.conversations to authenticated;
+grant select, insert, update, delete on table public.conversation_members to authenticated;
+grant select, insert, update, delete on table public.messages to authenticated;
+grant select, insert, update, delete on table public.message_reactions to authenticated;
+grant select, insert, update, delete on table public.friend_requests to authenticated;
+grant select, insert, update, delete on table public.communities to authenticated;
+grant select, insert, update, delete on table public.community_members to authenticated;
+grant select, insert, update, delete on table public.community_posts to authenticated;
+grant select, insert, delete on table public.community_comments to authenticated;
+grant select, insert, delete on table public.community_reactions to authenticated;
+grant select, insert, update, delete on table public.notifications to authenticated;
+grant select, insert, update, delete on table public.user_presence to authenticated;
+grant select, insert, update, delete on table public.push_subscriptions to authenticated;
+grant select, insert, update, delete on table public.stories to authenticated;
+grant select, insert, update, delete on table public.story_views to authenticated;
+grant select, insert, delete on table public.user_blocks to authenticated;
+
 -- ----------------------------------------------------------------------------
 -- 7. Storage buckets + policies (object paths the app actually writes)
 --   avatars:    <user_id>/profile.<ext>            (public read, own write)
 --   chat-media: <conversation_id>/<user_id>/<file> (members + owner write)
 --               community/<user_id>/<file>         (signed-in read, own write)
 --   voice-notes:<user_id>/<conversation_id>/<file> (owner + members read)
--- The UUID-shaped first folder is regex-guarded before casting so the
--- literal 'community' folder can never crash a policy expression.
+-- CASE guards UUID casts so the literal 'community' folder cannot cause a
+-- cast error during policy evaluation.
 -- ----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public)
 values ('avatars','avatars', true),
@@ -976,41 +1214,52 @@ create policy chatmedia_select_member_or_community on storage.objects
   for select to authenticated
   using (bucket_id = 'chat-media' and (
     split_part(name,'/',1) = 'community'
-    or (split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid()))
+    or case
+      when split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid())
+      else false
+    end
   ));
 drop policy if exists chatmedia_insert_own on storage.objects;
 create policy chatmedia_insert_own on storage.objects
   for insert to authenticated
   with check (bucket_id = 'chat-media' and (
     (split_part(name,'/',1) = 'community' and split_part(name,'/',2) = auth.uid()::text)
-    or (split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and split_part(name,'/',2) = auth.uid()::text
-        and public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid()))
+    or (split_part(name,'/',2) = auth.uid()::text and case
+      when split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid())
+      else false
+    end)
   ));
 drop policy if exists chatmedia_update_own on storage.objects;
 create policy chatmedia_update_own on storage.objects
   for update to authenticated
   using (bucket_id = 'chat-media' and (
     (split_part(name,'/',1) = 'community' and split_part(name,'/',2) = auth.uid()::text)
-    or (split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and split_part(name,'/',2) = auth.uid()::text
-        and public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid()))
+    or (split_part(name,'/',2) = auth.uid()::text and case
+      when split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid())
+      else false
+    end)
   ))
   with check (bucket_id = 'chat-media' and (
     (split_part(name,'/',1) = 'community' and split_part(name,'/',2) = auth.uid()::text)
-    or (split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and split_part(name,'/',2) = auth.uid()::text
-        and public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid()))
+    or (split_part(name,'/',2) = auth.uid()::text and case
+      when split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid())
+      else false
+    end)
   ));
 drop policy if exists chatmedia_delete_own on storage.objects;
 create policy chatmedia_delete_own on storage.objects
   for delete to authenticated
   using (bucket_id = 'chat-media' and (
     (split_part(name,'/',1) = 'community' and split_part(name,'/',2) = auth.uid()::text)
-    or (split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and split_part(name,'/',2) = auth.uid()::text
-        and public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid()))
+    or (split_part(name,'/',2) = auth.uid()::text and case
+      when split_part(name,'/',1) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',1)::uuid, auth.uid())
+      else false
+    end)
   ));
 
 drop policy if exists voicenotes_select_owner_or_member on storage.objects;
@@ -1018,8 +1267,11 @@ create policy voicenotes_select_owner_or_member on storage.objects
   for select to authenticated
   using (bucket_id = 'voice-notes' and (
     split_part(name,'/',1) = auth.uid()::text
-    or (split_part(name,'/',2) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-        and public.is_conversation_member(split_part(name,'/',2)::uuid, auth.uid()))
+    or case
+      when split_part(name,'/',2) ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      then public.is_conversation_member(split_part(name,'/',2)::uuid, auth.uid())
+      else false
+    end
   ));
 drop policy if exists voicenotes_insert_own on storage.objects;
 create policy voicenotes_insert_own on storage.objects
@@ -1035,6 +1287,7 @@ create policy voicenotes_delete_own on storage.objects
 -- ----------------------------------------------------------------------------
 -- 8. RPCs the app calls
 -- ----------------------------------------------------------------------------
+drop function if exists public.start_direct_conversation(uuid);
 drop function if exists public.create_direct_conversation(uuid);
 create or replace function public.create_direct_conversation(other_user_id uuid)
 returns uuid language plpgsql security definer set search_path = ''
@@ -1126,7 +1379,6 @@ end;
 $$;
 
 -- Backward-compatible alias (older builds of social.js called this name).
-drop function if exists public.start_direct_conversation(uuid);
 create or replace function public.start_direct_conversation(target_user_id uuid)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
@@ -1135,9 +1387,9 @@ begin
 end;
 $$;
 
-revoke all on function public.create_direct_conversation(uuid) from public;
-revoke all on function public.create_group_conversation(text, uuid[]) from public;
-revoke all on function public.start_direct_conversation(uuid) from public;
+revoke all on function public.create_direct_conversation(uuid) from public, anon;
+revoke all on function public.create_group_conversation(text, uuid[]) from public, anon;
+revoke all on function public.start_direct_conversation(uuid) from public, anon;
 grant execute on function public.create_direct_conversation(uuid) to authenticated;
 grant execute on function public.create_group_conversation(text, uuid[]) to authenticated;
 grant execute on function public.start_direct_conversation(uuid) to authenticated;
@@ -1178,7 +1430,7 @@ end $$;
 --   * secret `push_webhook_secret` = same value as PUSH_SECRET on Vercel
 -- Until those secrets exist this trigger is a silent no-op; it never blocks
 -- or fails a message insert.
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 create or replace function public.queue_message_push()
 returns trigger

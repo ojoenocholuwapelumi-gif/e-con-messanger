@@ -844,7 +844,8 @@ body{
 /* ---------- Chat list ---------- */
 #chats{gap:4px;padding:4px 8px 12px}
 .chat-item{
-  position:relative;
+  position:absolute;
+  inset:0;
   display:flex;align-items:center;gap:12px;
   padding:10px 11px;
   border:1px solid transparent;
@@ -1269,6 +1270,7 @@ html[data-motion="reduced"] .bubble,html[data-motion="reduced"] .modal,html[data
 
 /* Bubble actions: present but quiet until hovered/focused */
 .msg-actions{opacity:.45;transition:opacity .16s ease}
+.bubble.message-gesture-active,.bubble.message-gesture-active *{-webkit-user-select:none;user-select:none}
 @media (hover:hover){
   .bubble:hover .msg-actions,.bubble:focus-within .msg-actions{opacity:1}
 }
@@ -1576,7 +1578,8 @@ select:focus-visible,
     radial-gradient(760px 560px at 88% 5%,rgba(91,140,255,.105),transparent 62%),
     radial-gradient(620px 480px at 4% 96%,rgba(34,211,238,.055),transparent 64%),
     linear-gradient(135deg,#080d18 0%,#0a1120 100%);
-  position:relative;
+  position:absolute;
+  inset:0;
   isolation:isolate;
   overflow:hidden;
 }
@@ -1845,7 +1848,7 @@ select:focus-visible,
 :root[data-theme="light"] .side-bottom .logout{color:#c2273f;border-color:rgba(194,39,63,.3)}
 :root[data-theme="light"] .side-bottom .logout:hover{background:rgba(194,39,63,.07)}
 
-/* Touch devices: message actions (Reply/React/Forward) always visible, bigger tap targets */
+/* Touch devices: remaining message actions stay visible with larger tap targets */
 @media (hover:none){
   .msg-actions{opacity:1}
   .msg-action-btn{padding:6px 10px;font-size:12px}
@@ -2393,6 +2396,14 @@ select:focus-visible,
 .msg-delete-pop button{text-align:left;padding:9px 10px;border-radius:7px;border:0;background:transparent;color:var(--text);font-size:12.5px;font-weight:700;cursor:pointer}
 .msg-delete-pop button:hover{background:var(--panel3)}
 .msg-delete-pop button.danger{color:#ff7d93}
+@media (hover:none){
+  .bubble[data-id]{
+    touch-action:pan-y;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+  }
+}
 .econ-tone-row{flex-wrap:wrap;gap:12px}
 .econ-tone-row .er-meta{flex:1 1 170px}
 .econ-tone-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
@@ -2739,7 +2750,7 @@ body.media-viewer-open{overflow:hidden}
 
 /* Right-side conversation details: intentional, visible color—not a flat panel. */
 #app .info-panel{
-  position:relative;
+  position:fixed;
   isolation:isolate;
   overflow:auto;
   background:

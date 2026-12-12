@@ -511,6 +511,16 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 <script type="module">
 let supabase=null;
 let supabaseInitError=null;
+const signupCallbackParams=new URLSearchParams(location.search);
+const signupCallbackHash=new URLSearchParams(location.hash.replace(/^#/,''));
+let signupConfirmationCallback=signupCallbackParams.get('type')==='signup'||signupCallbackHash.get('type')==='signup';
+try{
+  signupConfirmationCallback=signupConfirmationCallback||(
+    localStorage.getItem('econ-pending-signup-confirmation')==='1'&&
+    (signupCallbackParams.has('code')||signupCallbackHash.has('access_token'))
+  );
+}catch(_){}
+let signupConfirmationRedirecting=false;
 const hideBoot=()=>{const splash=$('bootSplash');if(splash){splash.classList.add('boot-hide');setTimeout(()=>splash.remove(),280);} try{window.__econBootDone&&window.__econBootDone();}catch(_){} };
 const showBootError=(msg)=>{const e=$('bootError'),m=$('bootErrorMsg'); if(m) m.textContent=msg; if(e) e.classList.remove('hidden'); const splash=$('bootSplash'); if(splash) splash.classList.remove('boot-hide'); try{window.__econBootDone&&window.__econBootDone();}catch(_){} };
 async function initSupabase(){
@@ -528,6 +538,41 @@ async function initSupabase(){
   }
 }
 const $=id=>document.getElementById(id);
+function showSignupConfirmation(session){
+  if(signupConfirmationRedirecting)return !!session?.user;
+  if(!signupConfirmationCallback||!session?.user)return false;
+  signupConfirmationCallback=false;
+  signupConfirmationRedirecting=true;
+  try{localStorage.removeItem('econ-pending-signup-confirmation');}catch(_){}
+  signup=false;
+  $('nameFields').classList.add('hidden');
+  $('submitAuth').textContent='Sign in';
+  $('submitAuth').disabled=true;
+  $('toggleAuth').textContent='Create an account';
+  $('toggleAuth').disabled=true;
+  $('app').classList.add('hidden');
+  $('auth').classList.remove('hidden');
+  const status=$('authStatus');
+  status.classList.add('success');
+  status.textContent='Your account was successfully created. Redirecting you to sign in…';
+  const loginPath=location.pathname;
+  try{history.replaceState(null,'',loginPath);}catch(_){}
+  setTimeout(async()=>{
+    try{
+      const {error}=await supabase.auth.signOut({scope:'local'});
+      if(error)throw error;
+    }catch(error){
+      console.warn('Could not clear the email confirmation session:',error?.message||error);
+      signupConfirmationRedirecting=false;
+      $('submitAuth').disabled=false;
+      $('toggleAuth').disabled=false;
+      status.textContent='Your account was successfully created. Please sign in to continue.';
+      return;
+    }
+    location.replace(loginPath);
+  },2200);
+  return true;
+}
 function withTimeout(promise, ms, label='Operation'){
   let t; const timeout=new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error(label+' timed out')),ms);});
   return Promise.race([Promise.resolve(promise), timeout]).finally(()=>clearTimeout(t));
@@ -562,7 +607,7 @@ function setAvatar(el,p){
   delete el.dataset.groupPath;
   el.innerHTML=avatarMarkup(p);
 }
-function authMode(){signup=!signup;$('nameFields').classList.toggle('hidden',!signup);$('submitAuth').textContent=signup?'Create account':'Sign in';$('submitAuth').disabled=false;$('toggleAuth').textContent=signup?'I already have an account':'Create an account';$('authStatus').textContent='';}
+function authMode(){signup=!signup;$('nameFields').classList.toggle('hidden',!signup);$('submitAuth').textContent=signup?'Create account':'Sign in';$('submitAuth').disabled=false;$('toggleAuth').textContent=signup?'I already have an account':'Create an account';$('authStatus').textContent='';$('authStatus').classList.remove('success');}
 function authErrorMessage(error, action){
   const message=String(error?.message||error||'');
   const code=String(error?.code||'').toLowerCase();
@@ -576,6 +621,7 @@ $('toggleAuth').onclick=authMode;
 $('authForm').onsubmit=async e=>{
   e.preventDefault();
   const status=$('authStatus'); const btn=$('submitAuth');
+  status.classList.remove('success');
   if(btn?.disabled) return;
   const email=($('email').value||'').trim();
   const password=$('password').value||'';
@@ -594,6 +640,7 @@ $('authForm').onsubmit=async e=>{
   try{
     let r;
     if(signup){
+      try{localStorage.removeItem('econ-pending-signup-confirmation');}catch(_){}
       r=await withTimeout(supabase.auth.signUp({email,password,options:{data:{username,display_name}}}), 15000, 'Account creation');
     }else{
       r=await withTimeout(supabase.auth.signInWithPassword({email,password}), 15000, 'Sign in');
@@ -611,11 +658,13 @@ $('authForm').onsubmit=async e=>{
         return;
       }
       if(!r.data?.session){
+        try{localStorage.setItem('econ-pending-signup-confirmation','1');}catch(_){}
         status.textContent='Account created. Check your email for the confirmation link, then sign in.';
         // switch to sign-in mode for convenience but keep message
         signup=false; $('nameFields').classList.add('hidden'); btn.textContent='Sign in'; $('toggleAuth').textContent='Create an account';
         return;
       }
+      try{localStorage.removeItem('econ-pending-signup-confirmation');}catch(_){}
     }
     if(r?.data?.session?.user){
       await start(r.data.session.user);
@@ -637,7 +686,33 @@ $('logout').onclick=()=>supabase.auth.signOut();
 $('forgotPw')?.addEventListener('click', async ()=>{ const st=$('authStatus'); if(!supabase){ st.textContent='Still loading — try again in a moment.'; return; } const email=$('email').value.trim(); if(!email){ st.textContent='Enter your email above, then tap Forgot password.'; return; } st.textContent='Sending password reset email…'; try{ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'}); st.textContent=error?authErrorMessage(error,'sending another reset email'):'Password reset email sent. Check your inbox, then set a new password.'; }catch(e){ st.textContent=authErrorMessage(e,'sending another reset email'); } });
 function archivedIds(){ try{ return new Set(JSON.parse(localStorage.getItem('econ-archived')||'[]')); }catch(_){ return new Set(); } }
 function setArchived(id,on){ try{ const s=archivedIds(); if(on) s.add(id); else s.delete(id); localStorage.setItem('econ-archived', JSON.stringify([...s])); }catch(_){} }
-function bindAuthHandlers(){ if(!supabase || window.__econAuthBound) return; window.__econAuthBound=true; supabase.auth.onAuthStateChange((event,session)=>{ if(event==='PASSWORD_RECOVERY'){ const _rb=openAppModal('Set a new password'); _rb.innerHTML='<div class="field"><label for="recPw">New password</label><input id="recPw" type="password" autocomplete="new-password" placeholder="Minimum 6 characters"></div><div class="modal-actions"><button type="button" class="primary" id="recPwBtn" style="margin:0;width:auto;padding:12px 20px">Update password</button></div>'; _rb.querySelector('#recPwBtn').onclick=async()=>{ const np=_rb.querySelector('#recPw').value; if(!np||np.length<6){ showToast('Password must be at least 6 characters.'); return; } const {error}=await supabase.auth.updateUser({password:np}); closeAppModal(); if(error) showToast(error.message); else showToast('Password updated. You are now signed in.'); }; if(session?.user&&startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on recovery failed',e)); return; } if(session?.user){ if(startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on auth change failed',e)); } else { teardownSession().catch(e=>console.warn('teardown failed',e?.message||e)); startedFor=null; user=null;profile=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden'); } }); }
+function bindAuthHandlers(){
+  if(!supabase||window.__econAuthBound)return;
+  window.__econAuthBound=true;
+  supabase.auth.onAuthStateChange((event,session)=>{
+    if(showSignupConfirmation(session))return;
+    if(event==='PASSWORD_RECOVERY'){
+      const _rb=openAppModal('Set a new password');
+      _rb.innerHTML='<div class="field"><label for="recPw">New password</label><input id="recPw" type="password" autocomplete="new-password" placeholder="Minimum 6 characters"></div><div class="modal-actions"><button type="button" class="primary" id="recPwBtn" style="margin:0;width:auto;padding:12px 20px">Update password</button></div>';
+      _rb.querySelector('#recPwBtn').onclick=async()=>{
+        const np=_rb.querySelector('#recPw').value;
+        if(!np||np.length<6){showToast('Password must be at least 6 characters.');return;}
+        const {error}=await supabase.auth.updateUser({password:np});
+        closeAppModal();
+        if(error)showToast(error.message);else showToast('Password updated. You are now signed in.');
+      };
+      if(session?.user&&startedFor!==session.user.id)start(session.user).catch(e=>console.error('start on recovery failed',e));
+      return;
+    }
+    if(session?.user){
+      if(startedFor!==session.user.id)start(session.user).catch(e=>console.error('start on auth change failed',e));
+    }else{
+      teardownSession().catch(e=>console.warn('teardown failed',e?.message||e));
+      startedFor=null;user=null;profile=null;
+      $('app').classList.add('hidden');$('auth').classList.remove('hidden');
+    }
+  });
+}
 async function legacyStart(u){user=u;$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('myName').textContent='Loading profile…';$('myHandle').textContent='';const {data,error}=await withTimeout(supabase.from('profiles').select('*').eq('id',u.id).single(), 10000, 'Profile load');if(error){$('myName').textContent='Profile unavailable. Refresh in a moment.';$('myHandle').textContent='';return;}profile=data;renderMyProfile();await loadChats();}
 function renderMyProfile(){$('myName').textContent=profile.display_name||profile.username;$('myHandle').textContent='@'+profile.username;setAvatar($('myAvatar'),profile);}
 async function legacyLoadChats(){const {data:rows,error}=await supabase.from('conversation_members').select('conversation_id').eq('user_id',user.id);if(error){$('chats').innerHTML='<div class="note">Could not load conversations.</div>';return;}const ids=[...new Set((rows||[]).map(x=>x.conversation_id))];if(!ids.length){$('chats').innerHTML='<div class="note">No conversations yet. Search for someone above.</div>';return;}const {data:convs}=await supabase.from('conversations').select('*').in('id',ids).order('updated_at',{ascending:false});$('chats').innerHTML='';for(const c of convs||[]){const {data:ms}=await supabase.from('conversation_members').select('user_id').eq('conversation_id',c.id);const other=(ms||[]).find(m=>m.user_id!==user.id);let p=null;if(other){const q=await supabase.from('profiles').select('id,username,display_name,avatar_url,bio').eq('id',other.user_id).maybeSingle();p=q.data;}const label=p?.display_name||p?.username||c.title||'Conversation';const el=document.createElement('div');el.className='chat-item'+(activeId===c.id?' active':'');el.innerHTML='<div class="avatar">'+avatarMarkup(c.is_group?{display_name:label}:(p||{display_name:label}))+'</div><div class="meta"><strong>'+esc(label)+'</strong><small>'+(c.is_group?'Group conversation':'@'+esc(p?.username||'direct chat'))+'</small></div>';el.onclick=()=>openChat(c.id,c.is_group?{display_name:label,username:'',is_group:true}:(p||{display_name:label,username:''}));$('chats').append(el);}}
@@ -721,6 +796,46 @@ function econCallLabel(cm,mine){
   if(st==='failed') return (mine?'Outgoing ':'Incoming ')+kind+' call · Failed';
   return mine?('Outgoing '+kind+' call · No answer'):('Missed '+kind+' call');
 }
+function bindMessageGestures(el,m){
+  let pointerId=null,startX=0,startY=0,longPressTimer=null;
+  const clearTimer=()=>{ if(longPressTimer){clearTimeout(longPressTimer);longPressTimer=null;} };
+  function finish(){
+    clearTimer();
+    document.removeEventListener('pointermove',onMove);
+    document.removeEventListener('pointerup',onEnd);
+    document.removeEventListener('pointercancel',onEnd);
+    pointerId=null;
+    el.classList.remove('message-gesture-active');
+  }
+  function onMove(e){
+    if(pointerId!==e.pointerId) return;
+    const dx=e.clientX-startX,dy=e.clientY-startY;
+    if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){finish();return;}
+    if(dx>46&&dx>Math.abs(dy)*1.25){
+      finish();
+      if(e.cancelable)e.preventDefault();
+      setReply(m);
+    }else if(Math.abs(dx)>18){
+      clearTimer();
+    }
+  }
+  function onEnd(e){if(pointerId===e.pointerId)finish();}
+  el.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0) return;
+    if(e.target instanceof Element&&e.target.closest('button,a,input,textarea,select,audio,video,[contenteditable="true"]')) return;
+    pointerId=e.pointerId;startX=e.clientX;startY=e.clientY;
+    el.classList.add('message-gesture-active');
+    document.addEventListener('pointermove',onMove,{passive:false});
+    document.addEventListener('pointerup',onEnd);
+    document.addEventListener('pointercancel',onEnd);
+    longPressTimer=setTimeout(()=>{
+      if(pointerId!==e.pointerId) return;
+      finish();
+      showDeleteMenu(m,el,el);
+    },450);
+  });
+  el.addEventListener('contextmenu',e=>{if(e.pointerType==='touch')e.preventDefault();});
+}
 async function renderMessage(m,opts){
   opts=opts||{};
   const box=$('messages'); if(!box) return null;
@@ -801,15 +916,12 @@ async function renderMessage(m,opts){
   if(!isCall){
     const actions=document.createElement('div'); actions.className='msg-actions';
     const mkBtn=(label,title,fn)=>{ const b=document.createElement('button'); b.type='button'; b.className='msg-action-btn'; b.textContent=label; b.title=title; b.onclick=fn; return b; };
-    actions.append(mkBtn('↩ Reply','Reply to this message',()=>setReply(m)));
     actions.append(mkBtn('☺ React','React to this message',()=>showReactionPop(m,el)));
     actions.append(mkBtn('↪ Forward','Forward this message',()=>forwardMessage(m)));
     if(m.sender_id===user.id && !m.body?.startsWith('VOICE_NOTE:') && !m.body?.startsWith('ATTACHMENT:')) actions.append(mkBtn('✎ Edit','Edit this message',()=>setEdit(m)));
-    const delBtn=mkBtn('🗑 Delete','Delete this message',()=>showDeleteMenu(m,el,delBtn));
-    delBtn.classList.add('danger');
-    actions.append(delBtn);
     el.append(actions);
     const chips=document.createElement('div'); chips.className='msg-reactions'; chips.dataset.reactionsFor=m.id; el.append(chips);
+    bindMessageGestures(el,m);
   }
   if(!opts.noScroll){ decorateDateSeparators(); econMaybeScroll(!!opts.forceScroll); }
   return el;
@@ -1953,7 +2065,7 @@ async function boot(){
     const {data:{session}} = await withTimeout(supabase.auth.getSession(), 8000, 'Session check');
     clearTimeout(watchdog);
     hideBoot();
-    if(session?.user){ await start(session.user); }
+    if(session?.user){ if(!showSignupConfirmation(session)) await start(session.user); }
     else { $('auth').classList.remove('hidden'); $('app').classList.add('hidden'); }
   }catch(e){
     clearTimeout(watchdog);

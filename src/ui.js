@@ -359,7 +359,7 @@
     document.querySelectorAll('.econ-page').forEach(function (p) { p.classList.add('hidden'); });
     currentPage = null;
   }
-  function pageShell(page, title, sub, body) {
+  function pageShell(page, title, sub, body, backHash) {
     page.innerHTML =
       '<header class="econ-page-head">' +
         '<button class="econ-page-back" type="button" data-page-back aria-label="Back">' +
@@ -370,7 +370,8 @@
       '</header>' +
       '<div class="econ-page-body"><div class="econ-page-inner">' + body + '</div></div>';
     page.querySelector('[data-page-back]').addEventListener('click', function () {
-      if (location.hash) go('');
+      if (backHash !== undefined) go(backHash);
+      else if (location.hash) go('');
       else closeAllPages();
     });
   }
@@ -384,8 +385,9 @@
       }
       return;
     }
+    var previousPage = currentPage;
+    closeAllPages();
     if (route.name === 'app') {
-      closeAllPages();
       if (app.classList.contains('mobile-chat') && !W.activeId) app.classList.remove('mobile-chat');
       if ($('settingsBtn') && $('settingsBtn').classList.contains('active')) setRailActive(visibleRailId());
       setBottomActive('chats');
@@ -394,7 +396,7 @@
     var chat = $('chat');
     if (chat && W.innerWidth <= 860) app.classList.add('mobile-chat');
     if (route.name === 'profile') { renderProfile(); setBottomActive('profile'); }
-    if (route.name === 'settings') { renderSettings(); setBottomActive('profile'); setRailActive('settingsBtn'); }
+    if (route.name === 'settings') { renderSettings(previousPage); setBottomActive('profile'); setRailActive('settingsBtn'); }
     if (route.name === 'group') { renderGroup(route.id); setBottomActive('groups'); }
   }
   W.addEventListener('hashchange', applyRoute);
@@ -506,7 +508,7 @@
   /* ---------------------------------------------------------------
      Settings page
      --------------------------------------------------------------- */
-  function renderSettings() {
+  function renderSettings(previousPage) {
     var me = U(), pr = P();
     if (!me) return;
     var page = ensurePage('settings', 'Settings');
@@ -568,7 +570,8 @@
         row('info', 'App version', 'E-CON ' + APP_VERSION + ' · PWA', 'Premium messaging for every connection.') +
       '</div>' +
       '<div class="econ-rows"><button class="econ-row" type="button" data-settings-logout style="justify-content:center;color:#ff8fa0;font-weight:650">Sign out of E-CON</button></div>';
-    pageShell(page, 'Settings', 'E-CON ' + APP_VERSION, body);
+    pageShell(page, 'Settings', 'E-CON ' + APP_VERSION, body,
+      previousPage === 'profile' ? '#/profile' : '');
     page.classList.remove('hidden');
     currentPage = 'settings';
 
