@@ -39,6 +39,22 @@ Deploy: `vercel --prod` from `src/` (or push to the connected Git repo).
 
 Calling `POST /api/send-push` (server-to-server only): `Authorization: Bearer <PUSH_SECRET>`, JSON body `{user_id|user_ids, title, body, url, tag}`.
 
+## Brevo SMTP setup
+
+Set these variables in Vercel (never expose them in frontend JavaScript):
+`BREVO_SMTP_HOST=smtp-relay.brevo.com`, `BREVO_SMTP_PORT=587`,
+`BREVO_SMTP_USER`, `BREVO_SMTP_PASSWORD`, `BREVO_FROM_EMAIL`,
+`BREVO_FROM_NAME`, and `EMAIL_SECRET`.
+
+The Brevo sender address or domain must be verified in Brevo first. Deploy, then call `POST /api/send-email` only from a trusted server or backend workflow:
+
+```text
+Authorization: Bearer <EMAIL_SECRET>
+Content-Type: application/json
+
+{"to":"recipient@example.com","subject":"E-CON notification","text":"Your message"}
+```
+
 ## Still requires external configuration / real-device testing
 
 - **Push delivery trigger**: included in the SQL (section 9) — a `messages` INSERT trigger posts to `/api/send-push` via pg_net. One-time setup: Supabase Dashboard → Project Settings → Vault → add secrets `push_webhook_url` (https://YOUR-DOMAIN/api/send-push) and `push_webhook_secret` (same value as `PUSH_SECRET`). Until set, it is a silent no-op.
