@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="E-CON">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="logo.png" type="image/png">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
 <title>E-CON Messenger</title>
@@ -28,7 +28,8 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 #auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,var(--bg2),var(--bg))}
 .auth-card{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:32px 28px;box-shadow:var(--shadow)}
 .brand{display:flex;align-items:center;gap:12px;font-size:28px;font-weight:800;letter-spacing:-.5px}
-.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#6aa3ff,#2f6bff);color:#fff;font-size:24px;font-weight:900;box-shadow:0 10px 24px rgba(47,107,255,.35);flex:0 0 auto}
+.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:transparent;overflow:hidden;flex:0 0 auto}
+.logo img,.boot-mark img{width:100%;height:100%;object-fit:contain}
 .logo.big{width:72px;height:72px;font-size:38px;border-radius:22px;margin:0 auto 18px}
 .sub{color:var(--muted);line-height:1.7;margin:14px 0 22px;font-size:14px}
 .field{margin:12px 0}.field label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px;font-weight:600}
@@ -144,7 +145,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 #bootSplash{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:var(--bg);opacity:1;visibility:visible;transition:opacity .28s ease,visibility .28s ease}
 #bootSplash.boot-hide{opacity:0;visibility:hidden;pointer-events:none}
 .boot-content{display:flex;flex-direction:column;align-items:center;gap:16px;transform:translateY(-2vh)}
-.boot-mark{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;background:linear-gradient(135deg,#6aa3ff,#2f6bff);color:#fff;font-size:46px;font-weight:900;box-shadow:0 18px 50px rgba(47,107,255,.35)}
+.boot-mark{width:84px;height:84px;border-radius:26px;display:grid;place-items:center;overflow:hidden;box-shadow:0 18px 50px rgba(47,107,255,.35)}
 .boot-wordmark{font-size:28px;font-weight:800;letter-spacing:1px;color:var(--text)}.boot-caption{font-size:11px;font-weight:700;letter-spacing:3px;color:var(--muted)}
 .boot-track{width:120px;height:3px;border-radius:20px;background:var(--line2);overflow:hidden;margin-top:6px}
 .boot-progress{height:100%;width:38%;border-radius:20px;background:var(--accent);animation:bootLoad 1.1s ease-in-out infinite}
@@ -201,14 +202,14 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 </head>
 
 <body>
-<div id="bootSplash" role="status" aria-label="Loading E-CON"><div class="boot-content"><div class="boot-mark">E</div><div class="boot-wordmark">E-CON</div><div class="boot-caption">SECURE MESSAGING</div><div class="boot-track"><div class="boot-progress"></div></div><div id="bootError" class="boot-error hidden"><p id="bootErrorMsg">E-CON is taking longer than expected to start.</p><button id="bootRetryBtn" type="button" class="boot-retry">Retry</button></div></div></div>
+<div id="bootSplash" role="status" aria-label="Loading E-CON"><div class="boot-content"><div class="boot-mark"><img src="logo.png" alt=""></div><div class="boot-wordmark">E-CON</div><div class="boot-caption">SECURE MESSAGING</div><div class="boot-track"><div class="boot-progress"></div></div><div id="bootError" class="boot-error hidden"><p id="bootErrorMsg">E-CON is taking longer than expected to start.</p><button id="bootRetryBtn" type="button" class="boot-retry">Retry</button></div></div></div>
 
-<section id="auth"><div class="auth-card"><div class="brand"><div class="logo">E</div>E-CON</div><p class="sub">A modern space to connect, chat, and share - built for real conversations.</p><form id="authForm"><div id="nameFields" class="hidden"><div class="field"><label for="display">Display name</label><input id="display" maxlength="40" placeholder="How people see you"></div><div class="field"><label for="username">Username</label><input id="username" maxlength="24" placeholder="e.g. enoch_01" autocomplete="username"></div></div><div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label for="password">Password</label><input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="Password"></div><button class="primary" id="submitAuth" type="submit">Sign in</button></form><button class="switch" id="toggleAuth" type="button">Create an account</button><button class="switch" id="forgotPw" type="button">Forgot password?</button><div id="authStatus" class="status" role="status"></div><div class="auth-perks"><span>🔒 Private chats</span><span>👥 Groups</span><span>📞 Voice &amp; video calls</span></div></div></section>
+<section id="auth"><div class="auth-card"><div class="brand"><div class="logo"><img src="logo.png" alt=""></div>E-CON</div><p class="sub">A modern space to connect, chat, and share - built for real conversations.</p><form id="authForm"><div id="nameFields" class="hidden"><div class="field"><label for="display">Display name</label><input id="display" maxlength="40" placeholder="How people see you"></div><div class="field"><label for="username">Username</label><input id="username" maxlength="24" placeholder="e.g. enoch_01" autocomplete="username"></div></div><div class="field"><label for="email">Email</label><input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></div><div class="field"><label for="password">Password</label><input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="Password"></div><button class="primary" id="submitAuth" type="submit">Sign in</button></form><button class="switch" id="toggleAuth" type="button">Create an account</button><button class="switch" id="forgotPw" type="button">Forgot password?</button><div id="authStatus" class="status" role="status"></div><div class="auth-perks"><span>🔒 Private chats</span><span>👥 Groups</span><span>📞 Voice &amp; video calls</span></div></div></section>
 
 <section id="app" class="hidden view-home view-groups">
   <aside class="sidebar rail" id="sidebar">
     <div class="rail-brand">
-      <div class="logo">E</div>
+      <div class="logo"><img src="logo.png" alt=""></div>
       <div class="rail-brand-text"><strong>E-CON</strong><span>Messenger</span></div>
     </div>
     <button class="me rail-me" id="me" title="Open profile settings" type="button">
@@ -295,7 +296,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
         </div>
         <div id="groupsPane" class="hidden"></div>
         <div id="communityPane" class="hidden"></div>
-        <div class="empty hidden" id="empty"><div class="empty-inner"><div class="logo big">E</div><h2>E-CON Messenger</h2><p>Select a conversation or search for someone to start chatting.</p></div></div>
+        <div class="empty hidden" id="empty"><div class="empty-inner"><div class="logo big"><img src="logo.png" alt=""></div><h2>E-CON Messenger</h2><p>Select a conversation or search for someone to start chatting.</p></div></div>
       </div>
     </section>
 
@@ -433,6 +434,7 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
         <button class="info-action" id="infoSearchBtn" type="button">Search in conversation</button>
         <button class="info-action" id="infoMuteBtn" type="button">Mute notifications</button>
         <button class="info-action" id="infoArchiveBtn" type="button">Archive conversation</button>
+        <button class="info-action hidden" id="infoBlockBtn" type="button">Block user</button>
       </div>
       <div class="info-section">
         <div class="info-section-title">About</div>
@@ -454,18 +456,19 @@ button,input,textarea{font:inherit}button{border:0;cursor:pointer;color:inherit;
 <div id="settingsModal" class="modal-backdrop hidden"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><div class="modal-head"><h2 id="settingsTitle">Profile &amp; settings</h2><button class="close" id="closeSettings" aria-label="Close" type="button">x</button></div><div class="profile-preview"><div class="avatar" id="previewAvatar">E</div><div><strong id="previewName">Your name</strong><div style="color:var(--muted);font-size:13px" id="previewHandle">@username</div></div></div><div class="field"><label for="avatarFile">Profile picture</label><label class="file-label" for="avatarFile">Choose a picture</label><input id="avatarFile" class="hidden" type="file" accept="image/png,image/jpeg,image/webp"><small style="color:var(--muted)">JPG, PNG or WebP. Max 5 MB.</small></div><div class="field"><label for="editDisplay">Display name</label><input id="editDisplay" maxlength="40" placeholder="Your name"></div><div class="field"><label for="editUsername">Username</label><input id="editUsername" maxlength="24" placeholder="username"></div><div class="field"><label for="editBio">About me</label><textarea id="editBio" maxlength="160" placeholder="Write a little about yourself..."></textarea><small style="color:var(--muted)">Up to 160 characters.</small></div><div id="settingsStatus" class="success" role="status"></div><div class="modal-actions"><button class="small-btn" id="cancelSettings" type="button">Cancel</button><button class="primary" id="saveSettings" style="margin:0;width:auto;padding:12px 20px" type="button">Save profile</button></div></div></div>
 
 <div id="callModal" class="modal-backdrop hidden"><div class="call-modal" role="dialog" aria-modal="true" aria-label="Call">
-  <div class="modal-head"><h2 id="callTitle">Call</h2><button class="close" id="closeCallModal" aria-label="Close" type="button">x</button></div>
-  <div id="callStatus" class="call-meta">Ready.</div>
+  <div class="call-topbar"><div class="call-heading"><h2 id="callTitle">Call</h2><div id="callStatus" class="call-meta">Ready.</div></div><button class="close" id="closeCallModal" aria-label="End call" title="End call" type="button">×</button></div>
   <div class="call-grid" id="callGrid">
+    <div class="call-voice-placeholder" id="callVoicePlaceholder" aria-hidden="true"><div class="call-voice-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div><span>Voice call</span></div>
     <video id="remoteVideo" class="call-video" autoplay playsinline></video>
     <video id="localVideo" class="call-video self" autoplay playsinline muted></video>
   </div>
   <div id="groupCallGallery" class="group-call-gallery hidden" aria-live="polite"></div>
   <div class="call-actions">
-    <button class="call-btn" id="callMuteBtn" type="button">Mute</button>
-    <button class="call-btn" id="callCamBtn" type="button">Camera off</button>
-    <button class="call-btn" id="callShareBtn" type="button">Share screen</button>
-    <button class="call-btn danger" id="callEndBtn" type="button">End call</button>
+    <button class="call-btn call-control" id="callMuteBtn" type="button" aria-label="Mute microphone" aria-pressed="false" title="Mute microphone"><svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span>Mute</span></button>
+    <button class="call-btn call-control" id="callCamBtn" type="button" aria-label="Turn camera off" aria-pressed="false" title="Turn camera off"><svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span>Camera</span></button>
+    <div class="call-speaker-control"><button class="call-btn call-control call-speaker-btn" id="callSpeakerBtn" type="button" aria-label="Increase call volume" title="Increase call volume"><svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg><span>Volume</span></button><input id="callVolume" type="range" min="0" max="100" value="80" aria-label="Call volume"></div>
+    <button class="call-btn call-control" id="callShareBtn" type="button" aria-label="Share screen" title="Share screen"><svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 13V8m-3 3 3-3 3 3"/></svg><span>Share</span></button>
+    <button class="call-btn call-control danger" id="callEndBtn" type="button" aria-label="End call" title="End call"><svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15.5c5.4-4.1 12.6-4.1 18 0l-2.2 4.1a1 1 0 0 1-1.3.4l-3.1-1.5a1 1 0 0 1-.5-1.1l.5-2a14 14 0 0 0-4.8 0l.5 2a1 1 0 0 1-.5 1.1l-3.1 1.5a1 1 0 0 1-1.3-.4L3 15.5Z"/></svg><span>End</span></button>
   </div>
 </div></div>
 <div id="incomingCallBanner" class="call-banner hidden"><h4 id="incomingCallTitle">Incoming call</h4><p id="incomingCallBody"></p><div class="modal-actions" style="margin-top:0"><button class="small-btn" id="declineCallBtn" type="button">Decline</button><button class="primary inline-primary" id="acceptCallBtn" type="button" style="margin:0">Accept</button></div></div>
@@ -515,7 +518,7 @@ async function initSupabase(){
   try{
     const mod = await withTimeout(import('https://esm.sh/@supabase/supabase-js@2'), 10000, 'Supabase library load');
     const createClient = mod.createClient;
-    supabase=createClient('https://gwzfsifdkeijhbkwukes.supabase.co','sb_publishable_rEgPK-cdvZipHoOUBGaPPQ_aCpnmtgH',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+    supabase=createClient('https://zdnywcupnxxqxibodrrd.supabase.co','sb_publishable_KK9_ggMQnsT-Oumaqd8nFg_mOd-3hMU',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     window.supabase=supabase;
     return supabase;
   }catch(e){
@@ -560,6 +563,15 @@ function setAvatar(el,p){
   el.innerHTML=avatarMarkup(p);
 }
 function authMode(){signup=!signup;$('nameFields').classList.toggle('hidden',!signup);$('submitAuth').textContent=signup?'Create account':'Sign in';$('submitAuth').disabled=false;$('toggleAuth').textContent=signup?'I already have an account':'Create an account';$('authStatus').textContent='';}
+function authErrorMessage(error, action){
+  const message=String(error?.message||error||'');
+  const code=String(error?.code||'').toLowerCase();
+  const status=Number(error?.status||0);
+  if(status===429||code==='over_email_send_rate_limit'||/email rate limit|rate limit exceeded|too many requests/i.test(message)){
+    return 'Email sending is temporarily rate-limited. Wait about 60 seconds before trying '+action+' again. If you just created the account, check your inbox or spam folder before resending.';
+  }
+  return message||'Could not complete your request.';
+}
 $('toggleAuth').onclick=authMode;
 $('authForm').onsubmit=async e=>{
   e.preventDefault();
@@ -568,7 +580,7 @@ $('authForm').onsubmit=async e=>{
   const email=($('email').value||'').trim();
   const password=$('password').value||'';
   if(!email){ status.textContent='Please enter your email address.'; return; }
-  if(!/^[^s@]+@[^s@]+.[^s@]+$/.test(email)){ status.textContent='Please enter a valid email address.'; return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ status.textContent='Please enter a valid email address.'; return; }
   if(!password){ status.textContent='Please enter your password.'; return; }
   if(password.length < 6){ status.textContent='Password must be at least 6 characters.'; return; }
   let username=''; let display_name='';
@@ -587,7 +599,7 @@ $('authForm').onsubmit=async e=>{
       r=await withTimeout(supabase.auth.signInWithPassword({email,password}), 15000, 'Sign in');
     }
     if(r?.error){
-      const msg = r.error.message || 'Could not complete your request.';
+      const msg = authErrorMessage(r.error, signup?'account creation':'sign in');
       if(/already registered|already exists|user already/i.test(msg)) status.textContent='This email is already registered. Try signing in instead.';
       else status.textContent=msg;
       return;
@@ -615,14 +627,14 @@ $('authForm').onsubmit=async e=>{
     console.error('Auth error', err?.message||err);
     status.textContent = (err?.message && /timed out/i.test(err.message))
       ? 'The request is taking too long. Check your connection and try again.'
-      : 'Could not complete your request. Check your connection and try again.';
+      : authErrorMessage(err, signup?'account creation':'sign in');
   }finally{
     btn.disabled=false;
     btn.textContent=signup?'Create account':'Sign in';
   }
 };
 $('logout').onclick=()=>supabase.auth.signOut();
-$('forgotPw')?.addEventListener('click', async ()=>{ const st=$('authStatus'); if(!supabase){ st.textContent='Still loading — try again in a moment.'; return; } const email=$('email').value.trim(); if(!email){ st.textContent='Enter your email above, then tap Forgot password.'; return; } st.textContent='Sending password reset email…'; try{ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'}); st.textContent=error?error.message:'Password reset email sent. Check your inbox, then set a new password.'; }catch(e){ st.textContent=e.message||'Could not send reset email.'; } });
+$('forgotPw')?.addEventListener('click', async ()=>{ const st=$('authStatus'); if(!supabase){ st.textContent='Still loading — try again in a moment.'; return; } const email=$('email').value.trim(); if(!email){ st.textContent='Enter your email above, then tap Forgot password.'; return; } st.textContent='Sending password reset email…'; try{ const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'}); st.textContent=error?authErrorMessage(error,'sending another reset email'):'Password reset email sent. Check your inbox, then set a new password.'; }catch(e){ st.textContent=authErrorMessage(e,'sending another reset email'); } });
 function archivedIds(){ try{ return new Set(JSON.parse(localStorage.getItem('econ-archived')||'[]')); }catch(_){ return new Set(); } }
 function setArchived(id,on){ try{ const s=archivedIds(); if(on) s.add(id); else s.delete(id); localStorage.setItem('econ-archived', JSON.stringify([...s])); }catch(_){} }
 function bindAuthHandlers(){ if(!supabase || window.__econAuthBound) return; window.__econAuthBound=true; supabase.auth.onAuthStateChange((event,session)=>{ if(event==='PASSWORD_RECOVERY'){ const _rb=openAppModal('Set a new password'); _rb.innerHTML='<div class="field"><label for="recPw">New password</label><input id="recPw" type="password" autocomplete="new-password" placeholder="Minimum 6 characters"></div><div class="modal-actions"><button type="button" class="primary" id="recPwBtn" style="margin:0;width:auto;padding:12px 20px">Update password</button></div>'; _rb.querySelector('#recPwBtn').onclick=async()=>{ const np=_rb.querySelector('#recPw').value; if(!np||np.length<6){ showToast('Password must be at least 6 characters.'); return; } const {error}=await supabase.auth.updateUser({password:np}); closeAppModal(); if(error) showToast(error.message); else showToast('Password updated. You are now signed in.'); }; if(session?.user&&startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on recovery failed',e)); return; } if(session?.user){ if(startedFor!==session.user.id) start(session.user).catch(e=>console.error('start on auth change failed',e)); } else { teardownSession().catch(e=>console.warn('teardown failed',e?.message||e)); startedFor=null; user=null;profile=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden'); } }); }
@@ -1524,7 +1536,7 @@ function showCommunitySetupNotice(){
   if(feed.querySelector('#communitySetupNotice')) return;
   const note=document.createElement('div'); note.id='communitySetupNotice'; note.className='community-setup-note';
   note.innerHTML='<div><strong>Finish community setup</strong><p>Comments and reactions need two database tables. Open <code>supabase_complete_schema.sql</code> in the project root, paste the whole file into the Supabase SQL editor for this project, and run it once. Everything updates automatically afterwards.</p></div>'+
-    '<div class="community-setup-actions"><a class="community-action-btn" href="https://supabase.com/dashboard/project/gwzfsifdkeijhbkwukes/sql/new" target="_blank" rel="noopener">Open SQL editor</a></div>';
+    '<div class="community-setup-actions"><a class="community-action-btn" href="https://supabase.com/dashboard/project/zdnywcupnxxqxibodrrd/sql/new" target="_blank" rel="noopener">Open SQL editor</a></div>';
   feed.prepend(note);
 }
 function communitySocialError(error,prefix){
@@ -2429,6 +2441,50 @@ async function loadChats(){
   await refreshUnread();
 }
 let _openChatToken=0;
+function econDoodleWallpaper(accent, doodles){
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220"><rect width="220" height="220" fill="#f3efe6" opacity=".78"/>'+doodles+'</svg>';
+  return 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+}
+const ECON_WALLPAPERS={
+  default:'',
+  midnight:'linear-gradient(135deg,#111827,#1e293b)',
+  ocean:'linear-gradient(135deg,#082f49,#0e7490)',
+  forest:'linear-gradient(135deg,#14532d,#3f6212)',
+  sunset:'linear-gradient(135deg,#7c2d12,#be123c)',
+  lavender:'linear-gradient(135deg,#312e81,#6d28d9)',
+  sand:'linear-gradient(135deg,#d6c7a1,#efeae2)',
+  doodle:econDoodleWallpaper('#7da1a0','<g fill="none" stroke="#8ba9a5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".52"><path d="M18 38l10 8 10-8M38 38v15M20 72c12-12 24-12 36 0M24 68l-6 9M52 68l6 9"/><path d="M118 30c10 8 20 8 30 0M133 44v18M124 56l18 0"/><path d="M168 86c8-12 22-12 30 0M183 74v24M172 92l22 0"/><circle cx="72" cy="132" r="18"/><path d="M72 114v-12M72 150v12M54 132H42M90 132h12M60 120l-8-8M84 120l8-8M60 144l-8 8M84 144l8 8"/><path d="M145 165l11-18 11 18zM156 147v28M142 175h28"/><path d="M35 188c13-16 26-16 39 0M54 172v28"/></g>'),
+  doodleLight:econDoodleWallpaper('#c58f7a','<g fill="none" stroke="#c6a88e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".55"><path d="M30 26c14 8 14 24 0 32-14-8-14-24 0-32zM30 58v18M18 76h24"/><path d="M124 28l12 10-12 10-12-10zM124 48v18M112 66h24"/><circle cx="190" cy="48" r="16"/><path d="M190 32v32M174 48h32M178 36l24 24M202 36l-24 24"/><path d="M72 112c18-18 36 18 54 0M86 100l-5-12M112 100l5-12"/><path d="M157 130l18-18 18 18-18 18zM175 112v36M157 130h36"/><path d="M38 148l14 10-14 10-14-10zM38 168v24M24 192h28"/><path d="M105 188c10-16 20-16 30 0M120 172v28M108 198h24"/></g>'),
+  doodleNature:econDoodleWallpaper('#638b63','<g fill="none" stroke="#7d9b73" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".58"><path d="M28 64c20-18 38 2 18 18-20-16-38 2-18-18zM37 82v22M25 104h24"/><path d="M108 34c22-16 38 8 16 22-18-10-38 8-16-22zM118 56v24M106 80h24"/><path d="M178 74c16-18 32 4 14 16-16-8-32 4-14-16zM185 90v20M175 110h20"/><path d="M62 142c16-24 32 0 16 16-16-8-32 0-16-16zM70 158v28M58 186h24"/><circle cx="150" cy="150" r="16"/><path d="M150 134v32M134 150h32M139 139l22 22M161 139l-22 22"/><path d="M188 188c-18-14-34 8-14 18 14-8 30 8 14-18zM188 206v10"/></g>')
+};
+function getChatWallpaper(kind){
+  try{return localStorage.getItem('econ-wallpaper-'+kind)||'default';}catch(_){return 'default';}
+}
+function applyChatWallpaper(kind){
+  const chat=$('activeChat');
+  if(!chat)return;
+  const selected=getChatWallpaper(kind);
+  let wallpaper=ECON_WALLPAPERS[selected]||ECON_WALLPAPERS.default;
+  if(selected==='custom'){
+    try{
+      const custom=localStorage.getItem('econ-wallpaper-custom-'+kind);
+      if(custom)wallpaper='url("'+custom+'")';
+    }catch(_){}
+  }
+  chat.classList.toggle('econ-custom-wallpaper',selected!=='default');
+  chat.style.backgroundImage=wallpaper;
+  chat.style.backgroundSize=(String(selected).startsWith('doodle'))?'220px 220px':'cover';
+  chat.style.backgroundPosition='center';
+  chat.style.backgroundRepeat=(String(selected).startsWith('doodle'))?'repeat':'no-repeat';
+  chat.style.backgroundColor='';
+  if(selected==='default'){
+    chat.style.removeProperty('background-image');
+    chat.style.removeProperty('background-size');
+    chat.style.removeProperty('background-repeat');
+  }
+}
+window.econApplyChatWallpaper=applyChatWallpaper;
+window.econActiveChatKind=()=>activePerson?.is_group?'group':'chat';
 async function openChat(id,p){
   const token = ++_openChatToken;
   closeInfoPanel();
@@ -2444,6 +2500,7 @@ async function openChat(id,p){
   $('chatName').textContent=p.display_name||p.username||'Conversation';
   $('chatHandle').textContent=p.is_group?'Group conversation':((p.username?'@'+p.username:'')+(p.bio?' – '+p.bio:''));
   setAvatar($('chatAvatar'),p);
+  applyChatWallpaper(p.is_group?'group':'chat');
   try{ syncInfoPanel(p); }catch(_){}
   if(p.is_group){
     supabase.from('conversations').select('*').eq('id',id).maybeSingle().then(({data:c})=>{
@@ -2576,7 +2633,7 @@ async function start(u){
           const prevPreview=econPreview(m.body);
           showToast(who+': '+prevPreview);
           if(document.hidden && 'Notification' in window && Notification.permission==='granted' && navigator.serviceWorker){
-            navigator.serviceWorker.ready.then(reg=>reg.showNotification(who+' · E-CON',{body:prevPreview,icon:'/icon.svg',badge:'/icon.svg',tag:'econ-msg-'+m.conversation_id,data:{url:'/'}})).catch(()=>{});
+            navigator.serviceWorker.ready.then(reg=>reg.showNotification(who+' · E-CON',{body:prevPreview,icon:'/logo.png',badge:'/logo.png',tag:'econ-msg-'+m.conversation_id,data:{url:'/'}})).catch(()=>{});
           }
         }
         await refreshUnread(); await loadChats();
@@ -2620,7 +2677,7 @@ async function sendFriendRequest(targetId){
 
 function syncInfoPanel(p){
   const empty=$('infoEmpty'),content=$('infoContent'),dash=$('groupDash'); if(!empty||!content) return;
-  if(!p){ if(dash) dash.classList.add('hidden'); empty.classList.remove('hidden'); content.classList.add('hidden'); const _gs=$('infoGroupSection'); if(_gs) _gs.classList.add('hidden'); return; }
+  if(!p){ if(dash) dash.classList.add('hidden'); empty.classList.remove('hidden'); content.classList.add('hidden'); const _gs=$('infoGroupSection'); if(_gs) _gs.classList.add('hidden'); $('infoBlockBtn')?.classList.add('hidden'); return; }
   if(p.is_group){ showGroupDashboard(p); return; }
   if(dash) dash.classList.add('hidden');
   empty.classList.add('hidden');content.classList.remove('hidden');
@@ -2631,6 +2688,19 @@ function syncInfoPanel(p){
   const pill=$('infoPresence'); if(pill){pill.textContent='Direct chat'; pill.className='presence-pill';}
   try{ const muted=localStorage.getItem('econ-muted-'+(activeId||''))==='1'; const mb=$('infoMuteBtn'); if(mb) mb.textContent=muted?'Unmute notifications':'Mute notifications'; }catch(_){}
   try{ const ab=$('infoArchiveBtn'); if(ab) ab.textContent=archivedIds().has(activeId||'')?'Unarchive conversation':'Archive conversation'; }catch(_){}
+  const blockBtn=$('infoBlockBtn');
+  if(blockBtn){
+    blockBtn.classList.remove('hidden');
+    blockBtn.textContent='Block user';
+    if(p.id){
+      supabase.from('user_blocks').select('blocker_id,blocked_id').or('blocker_id.eq.'+p.id+',blocked_id.eq.'+p.id).then(({data})=>{
+        if(activePerson?.id!==p.id||blockBtn.classList.contains('hidden'))return;
+        const blockedByMe=(data||[]).some(row=>row.blocker_id===user.id&&row.blocked_id===p.id);
+        blockBtn.textContent=blockedByMe?'Unblock user':'Block user';
+        blockBtn.classList.toggle('econ-danger-action',blockedByMe);
+      }).catch(()=>{});
+    }
+  }
   const _gs2=$('infoGroupSection');
   if(_gs2) _gs2.classList.add('hidden');
   // presence lookup for direct chats
@@ -2646,6 +2716,7 @@ function syncInfoPanel(p){
 
 function showGroupDashboard(p){
   if(!p) return;
+  $('infoBlockBtn')?.classList.add('hidden');
   const convId=p.id||activeId; if(!convId) return;
   const g=Object.assign({}, groupCache.get(convId)||{}, p, {id:convId});
   if(!g.title) g.title=g.display_name||'Group chat';
@@ -2861,6 +2932,30 @@ $('infoCloseBtn')?.addEventListener('click', closeInfoPanel);
 $('infoScrim')?.addEventListener('click', closeInfoPanel);
 $('infoSearchBtn')?.addEventListener('click', ()=>{ const _sb=openAppModal('Search in conversation'); _sb.innerHTML='<div class="field"><input id="infoSearchInput" type="search" placeholder="Type to search messages" autocomplete="off"></div><div class="modal-actions"><button type="button" class="primary" id="infoSearchGo" style="margin:0;width:auto;padding:12px 20px">Search</button></div>'; const run=()=>{ const q=_sb.querySelector('#infoSearchInput').value.trim(); if(!q) return; const term=q.toLowerCase(); const nodes=[...document.querySelectorAll('#messages .bubble')]; const found=nodes.find(n=>n.textContent.toLowerCase().includes(term)); closeAppModal(); if(found){found.scrollIntoView({behavior:'smooth',block:'center'}); found.style.outline='2px solid var(--accent)'; setTimeout(()=>found.style.outline='',1800);} else showToast('No matching message found.'); }; _sb.querySelector('#infoSearchGo').onclick=run; _sb.querySelector('#infoSearchInput').addEventListener('keydown',e=>{ if(e.key==='Enter') run(); }); setTimeout(()=>_sb.querySelector('#infoSearchInput')?.focus(),60); });
 $('infoMuteBtn')?.addEventListener('click', ()=>{ try{const k='econ-muted-'+(activeId||''); const muted=localStorage.getItem(k)==='1'; localStorage.setItem(k, muted?'0':'1'); showToast(muted?'Notifications unmuted for this chat.':'Notifications muted for this chat.'); $('infoMuteBtn').textContent=muted?'Mute notifications':'Unmute notifications'; }catch(_){showToast('Could not update mute setting.');} });
+$('infoBlockBtn')?.addEventListener('click', async ()=>{
+  if(!activeId||!activePerson?.id||activePerson.is_group||!user)return;
+  const peer=activePerson;
+  const btn=$('infoBlockBtn');
+  const currentlyBlocked=btn?.textContent==='Unblock user';
+  if(!currentlyBlocked){
+    const ok=await confirmDialog('Block '+(peer.display_name||peer.username||'this user')+'? They will not be able to send direct messages to you, and you will not see them in chat suggestions.','Block user');
+    if(!ok)return;
+  }
+  btn.disabled=true;
+  try{
+    const result=currentlyBlocked
+      ? await supabase.from('user_blocks').delete().eq('blocker_id',user.id).eq('blocked_id',peer.id)
+      : await supabase.from('user_blocks').insert({blocker_id:user.id,blocked_id:peer.id});
+    if(result.error)throw result.error;
+    showToast(currentlyBlocked?'User unblocked.':'User blocked.');
+    try{syncInfoPanel(peer);}catch(_){}
+    await loadChats().catch(()=>{});
+  }catch(e){
+    showToast(e?.message||'Could not update block status.');
+  }finally{
+    if(btn)btn.disabled=false;
+  }
+});
 { const _sb=$('scrollBottomBtn'), _mb=$('messages'); if(_sb&&_mb){ _mb.addEventListener('scroll',()=>{ const away=_mb.scrollHeight-_mb.scrollTop-_mb.clientHeight; _sb.classList.toggle('hidden', away<260); },{passive:true}); _sb.addEventListener('click',()=>_mb.scrollTo({top:_mb.scrollHeight,behavior:'smooth'})); } }
 $('infoArchiveBtn')?.addEventListener('click', async ()=>{ if(!activeId) return; const s=archivedIds(); const arch=s.has(activeId); setArchived(activeId,!arch); $('infoArchiveBtn').textContent=arch?'Archive conversation':'Unarchive conversation'; showToast(arch?'Conversation unarchived.':'Conversation archived.'); await loadChats().catch(()=>{}); });
 
@@ -2997,6 +3092,7 @@ function wireTypingInput(){
 const CALL_RING_MS=45000, CALL_CONNECT_MS=30000, CALL_MAX_BUFFERED_ICE=48;
 let callChannel=null, callChannelReady=null, pc=null, localStream=null, currentCall=null, groupCall=null, incomingOffer=null, incomingRingTimer=null, pendingIce=[], cleanupInFlight=null, groupCleanupInFlight=null, callSignalChain=Promise.resolve();
 let screenStream=null, sharingViaReplace=false;
+let callPlaybackVolume=0.8;
 const callOutChannels=new Map(), callOutQueues=new Map(), callOutRetryTimers=new Map();
 const rtcConfig={ iceServers:[...(Array.isArray(window.ECON_ICE_SERVERS)&&window.ECON_ICE_SERVERS.length?window.ECON_ICE_SERVERS:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun2.l.google.com:19302','stun:stun3.l.google.com:19302','stun:stun.nextcloud.com:3478','stun:stun.stunprotocol.org:3478']}])], bundlePolicy:'max-bundle', rtcpMuxPolicy:'require' }; // Add TURN via window.ECON_ICE_SERVERS for NAT-restricted networks. NOTE: RTCRtcpMuxPolicy enum is 'require'|'negotiate' — 'required' throws in every browser.
 function makePeerConnection(){
@@ -3008,11 +3104,64 @@ function makePeerConnection(){
   }
 }
 function callSupported(){ return !!(window.RTCPeerConnection && navigator.mediaDevices?.getUserMedia); }
+const CALL_CONTROL_ICONS={
+  mic:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>',
+  micOff:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9v5a3 3 0 0 0 5.1 2.1M15 9V5a3 3 0 0 0-5.8-1M5 10v2a7 7 0 0 0 11.9 5M19 10v2a7 7 0 0 1-.7 3M12 19v3M8 22h8M3 3l18 18"/></svg>',
+  camera:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>',
+  cameraOff:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 10l5-3v10l-5-3"/><path d="M3 6.5A2 2 0 0 1 5 6h9M16 8v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 .6-1.4M3 3l18 18"/></svg>',
+  speaker:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>',
+  speakerMuted:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5ZM16 9l5 6M21 9l-5 6"/></svg>',
+  share:'<svg class="call-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 13V8m-3 3 3-3 3 3"/></svg>'
+};
+function updateMicControl(enabled){
+  const btn=$('callMuteBtn'); if(!btn)return;
+  btn.innerHTML=(enabled?CALL_CONTROL_ICONS.mic:CALL_CONTROL_ICONS.micOff)+'<span>'+(enabled?'Mute':'Unmute')+'</span>';
+  btn.setAttribute('aria-label',enabled?'Mute microphone':'Unmute microphone');
+  btn.title=enabled?'Mute microphone':'Unmute microphone';
+  btn.setAttribute('aria-pressed',String(!enabled));
+  btn.classList.toggle('active',!enabled);
+}
+function updateCameraControl(enabled){
+  const btn=$('callCamBtn'); if(!btn)return;
+  btn.innerHTML=(enabled?CALL_CONTROL_ICONS.camera:CALL_CONTROL_ICONS.cameraOff)+'<span>'+(enabled?'Camera':'Camera off')+'</span>';
+  btn.setAttribute('aria-label',enabled?'Turn camera off':'Turn camera on');
+  btn.title=enabled?'Turn camera off':'Turn camera on';
+  btn.setAttribute('aria-pressed',String(!enabled));
+  btn.classList.toggle('active',!enabled);
+}
+function updateShareControl(sharing){
+  const btn=$('callShareBtn'); if(!btn)return;
+  btn.innerHTML=CALL_CONTROL_ICONS.share+'<span>'+(sharing?'Stop share':'Share')+'</span>';
+  btn.setAttribute('aria-label',sharing?'Stop screen sharing':'Share screen');
+  btn.title=sharing?'Stop screen sharing':'Share screen';
+  btn.classList.toggle('active',sharing);
+}
+function setCallPlaybackVolume(value){
+  callPlaybackVolume=Math.max(0,Math.min(1,Number(value)||0));
+  const slider=$('callVolume');
+  if(slider)slider.value=String(Math.round(callPlaybackVolume*100));
+  const media=[$('remoteVideo'),...document.querySelectorAll('#groupCallGallery .group-call-tile:not(.self) video')];
+  media.forEach(el=>{if(el)el.volume=callPlaybackVolume;});
+  const btn=$('callSpeakerBtn');
+  if(btn){
+    const muted=callPlaybackVolume===0;
+    btn.innerHTML=(muted?CALL_CONTROL_ICONS.speakerMuted:CALL_CONTROL_ICONS.speaker)+'<span>Volume</span>';
+    btn.setAttribute('aria-label',muted?'Increase call volume':'Increase call volume');
+    btn.title='Call volume '+Math.round(callPlaybackVolume*100)+'%';
+    btn.classList.toggle('active',muted);
+  }
+}
 function openCallModal(title,status,kind,mode){
   $('callTitle').textContent=title; $('callStatus').textContent=status;
-  const mute=$('callMuteBtn'); if(mute) mute.textContent='Mute';
-  const cam=$('callCamBtn'); if(cam){ cam.textContent='Camera off'; cam.classList.toggle('hidden',kind==='voice'); }
-  const share=$('callShareBtn'); if(share){ share.textContent='Share screen'; share.classList.remove('active'); share.classList.toggle('hidden',mode==='group'); }
+  const callModal=$('callModal')?.querySelector('.call-modal');
+  callModal?.classList.toggle('voice-call',kind==='voice');
+  updateMicControl(true);
+  updateCameraControl(true);
+  const cam=$('callCamBtn'); if(cam) cam.classList.toggle('hidden',kind==='voice');
+  $('callVoicePlaceholder')?.classList.toggle('hidden',kind!=='voice');
+  setCallPlaybackVolume(callPlaybackVolume);
+  updateShareControl(false);
+  const share=$('callShareBtn'); if(share) share.classList.toggle('hidden',mode==='group');
   const group=mode==='group';
   $('callGrid')?.classList.toggle('hidden',group);
   $('groupCallGallery')?.classList.toggle('hidden',!group);
@@ -3281,7 +3430,7 @@ async function startCall(kind){
     peer.ontrack=(e)=>{
       if(currentCall!==call||!e.streams?.[0]) return;
       const video=$('remoteVideo');
-      if(video){ video.srcObject=e.streams[0]; video.play?.().catch(()=>{}); }
+      if(video){ video.srcObject=e.streams[0]; video.volume=callPlaybackVolume; video.play?.().catch(()=>{}); }
     };
     peer.onicecandidate=(e)=>{ if(e.candidate&&currentCall===call) sendSignal(call.to,{type:'ice',callId:call.id,candidate:e.candidate}); };
     peer.onconnectionstatechange=()=>{
@@ -3450,7 +3599,7 @@ async function acceptIncomingCall(){
     peer.ontrack=(e)=>{
       if(currentCall!==call||!e.streams?.[0]) return;
       const video=$('remoteVideo');
-      if(video){ video.srcObject=e.streams[0]; video.play?.().catch(()=>{}); }
+      if(video){ video.srcObject=e.streams[0]; video.volume=callPlaybackVolume; video.play?.().catch(()=>{}); }
     };
     peer.onicecandidate=(e)=>{ if(e.candidate&&currentCall===call) sendSignal(call.to,{type:'ice',callId:call.id,candidate:e.candidate}); };
     peer.onconnectionstatechange=()=>{
@@ -3514,10 +3663,10 @@ async function cleanupCall(notifyPeer){
     localStream=null;
     try{ screenStream?.getTracks().forEach(t=>t.stop()); }catch(_){}
     screenStream=null; sharingViaReplace=false;
-    const mute=$('callMuteBtn'); if(mute) mute.textContent='Mute';
-    const cam=$('callCamBtn'); if(cam) cam.textContent='Camera off';
-    const share=$('callShareBtn'); if(share){ share.textContent='Share screen'; share.classList.remove('active'); }
-    const lv=$('localVideo'); const rv=$('remoteVideo'); if(lv) lv.srcObject=null; if(rv) rv.srcObject=null;
+    updateMicControl(true);
+    updateCameraControl(true);
+    updateShareControl(false);
+    const lv=$('localVideo'); const rv=$('remoteVideo'); if(lv){lv.srcObject=null;lv.classList.remove('screen-share');} if(rv) rv.srcObject=null;
     closeCallModal();
     try{ window.econSounds?.stopCall(); }catch(_){}
     pendingIce=[]; teardownCallChannels();
@@ -3554,6 +3703,7 @@ function renderGroupGallery(){
     tile.className='group-call-tile'+(entry.self?' self':'')+(voice?' voice':'');
     const video=document.createElement('video');
     video.autoplay=true; video.playsInline=true; video.muted=!!entry.self;
+    video.volume=entry.self?0:callPlaybackVolume;
     const stream=entry.self?groupCall.localStream:entry.stream;
     if(stream) video.srcObject=stream;
     tile.append(video);
@@ -3844,8 +3994,9 @@ async function cleanupGroupCall(notifyPeer){
     const gallery=$('groupCallGallery'); if(gallery){ gallery.innerHTML=''; gallery.classList.add('hidden'); }
     $('callGrid')?.classList.remove('hidden');
     const share=$('callShareBtn'); if(share) share.classList.remove('hidden');
-    const mute=$('callMuteBtn'); if(mute) mute.textContent='Mute';
-    const cam=$('callCamBtn'); if(cam) cam.textContent='Camera off';
+    updateMicControl(true);
+    updateCameraControl(true);
+    updateShareControl(false);
     closeCallModal();
     try{ window.econSounds?.stopCall(); }catch(_){}
     teardownCallChannels();
@@ -3880,9 +4031,10 @@ async function toggleScreenShare(){
     }
     tuneCallSenders();
     $('localVideo').srcObject=new MediaStream([sTrack]);
+    $('localVideo').classList.add('screen-share');
     sTrack.addEventListener('ended',()=>{ if(screenStream) stopScreenShare().catch(()=>{}); });
     setCallStatus('You are sharing your screen.');
-    const sb=$('callShareBtn'); if(sb){ sb.textContent='Stop share'; sb.classList.add('active'); }
+    updateShareControl(true);
     await sendSignal(currentCall.to,{type:'share-state',callId:currentCall.id,sharing:true});
   }catch(e){
     screenStream=null; sharingViaReplace=false;
@@ -3904,9 +4056,10 @@ async function stopScreenShare(){
   }catch(_){}
   try{ screenStream.getTracks().forEach(t=>{try{t.stop()}catch(_){}}); }catch(_){}
   screenStream=null; sharingViaReplace=false;
+  $('localVideo').classList.remove('screen-share');
   if(localStream) $('localVideo').srcObject=localStream;
   setCallStatus('Connected.');
-  const sb=$('callShareBtn'); if(sb){ sb.textContent='Share screen'; sb.classList.remove('active'); }
+  updateShareControl(false);
   if(currentCall) await sendSignal(currentCall.to,{type:'share-state',callId:currentCall.id,sharing:false});
 }
 function wireCallUi(){
@@ -3925,13 +4078,19 @@ function wireCallUi(){
     const track=localStream?.getAudioTracks?.()[0];
     if(!track) return;
     track.enabled=!track.enabled;
-    $('callMuteBtn').textContent=track.enabled?'Mute':'Unmute';
+    updateMicControl(track.enabled);
   });
   $('callCamBtn')?.addEventListener('click', ()=>{
     const track=localStream?.getVideoTracks?.()[0];
     if(!track){ showToast('No camera track in this call.'); return; }
     track.enabled=!track.enabled;
-    $('callCamBtn').textContent=track.enabled?'Camera off':'Camera on';
+    updateCameraControl(track.enabled);
+  });
+  $('callVolume')?.addEventListener('input',e=>setCallPlaybackVolume(Number(e.currentTarget.value)/100));
+  $('callSpeakerBtn')?.addEventListener('click',()=>{
+    const next=callPlaybackVolume===0?0.2:Math.min(1,callPlaybackVolume+0.1);
+    if(next===callPlaybackVolume){showToast('Call volume is at maximum. Use your device volume for more.');return;}
+    setCallPlaybackVolume(next);
   });
 }
 

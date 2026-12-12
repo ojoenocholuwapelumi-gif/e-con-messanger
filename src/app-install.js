@@ -125,7 +125,7 @@
     overlay.setAttribute('aria-labelledby', 'econInstallTitle');
     overlay.innerHTML = '<div class="install-card">' +
       '<button type="button" class="install-close" aria-label="Close install prompt">&times;</button>' +
-      '<img class="install-logo" src="icon.svg" alt="">' +
+      '<img class="install-logo" src="logo.png" alt="">' +
       '<p class="install-kicker">E-CON APP</p>' +
       '<h2 id="econInstallTitle">Install E-CON on this device</h2>' +
       '<p class="install-copy">Open E-CON like a real app from your home screen or desktop. It stays the same secure E-CON experience, without opening a browser tab every time.</p>' +

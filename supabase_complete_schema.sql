@@ -923,12 +923,13 @@ drop policy if exists story_views_delete on public.story_views;
 create policy story_views_delete on public.story_views
   for delete to authenticated using (viewer_id = auth.uid());
 
--- user_blocks: you manage your own block list; the blocked party can also
--- see the row (needed for the DM not-blocked checks to behave predictably).
+-- user_blocks: only the blocker can inspect their own block list. The
+-- security-definer has_blocked() function enforces DM rules without exposing
+-- the block row to the blocked user.
 drop policy if exists user_blocks_select on public.user_blocks;
 create policy user_blocks_select on public.user_blocks
   for select to authenticated
-  using (blocker_id = auth.uid() or blocked_id = auth.uid());
+  using (blocker_id = auth.uid());
 drop policy if exists user_blocks_insert on public.user_blocks;
 create policy user_blocks_insert on public.user_blocks
   for insert to authenticated

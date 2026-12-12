@@ -41,7 +41,7 @@
     if (app) app.classList.toggle('econ-compact', LS.get('econ-compact', '0') === '1');
   }
   function setPref(key, on) {
-    LS.set(key, on ? '1' : '0');
+    LS.set(key, typeof on === 'boolean' ? (on ? '1' : '0') : String(on));
     applyPrefs();
     try { W.dispatchEvent(new CustomEvent('econ-pref', { detail: { key: key, on: !!on } })); } catch (_) {}
   }
@@ -546,6 +546,8 @@
       '<div class="econ-rows">' +
         toggleRow('moon', 'Dark theme', 'Switch between the premium dark and light palettes.', dark, 'theme-dark') +
         toggleRow('zap', 'Reduce motion', 'Faster, calmer transitions for low-end devices.', motionReduced, 'motion-reduced') +
+        wallpaperRow('chat', 'Chat wallpaper', 'Background for direct conversations.') +
+        wallpaperRow('group', 'Group wallpaper', 'Background for group and community chats.') +
       '</div>' +
       '<div class="econ-section-title">' + ico('database') + 'Data and storage</div>' +
       '<div class="econ-rows">' +
@@ -562,6 +564,7 @@
         rowAction('help', 'How offline mode works', 'E-CON shows a clear offline screen and never pretends messages were sent.', 'Info', 'data-settings-offline-help') +
         rowAction('share', 'Share E-CON', 'Invite friends to join you on E-CON.', 'Share', 'data-settings-share') +
         rowAction('download', 'Install the app', 'Add E-CON to your home screen for a native-like experience.', 'Install', 'data-settings-install') +
+        rowAction('flag', 'Send a complaint', 'Tell our support team about an issue or concern.', 'Write', 'data-settings-complaint') +
         row('info', 'App version', 'E-CON ' + APP_VERSION + ' · PWA', 'Premium messaging for every connection.') +
       '</div>' +
       '<div class="econ-rows"><button class="econ-row" type="button" data-settings-logout style="justify-content:center;color:#ff8fa0;font-weight:650">Sign out of E-CON</button></div>';
@@ -583,6 +586,7 @@
       help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
       palette: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2a10 10 0 1 0 0 20 2 2 0 0 0 2-2 2 2 0 0 1 2-2h2a4 4 0 0 0 4-4 10 10 0 0 0-10-10Z"/>',
       mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-10 6L2 7"/>',
+      flag: '<path d="M4 22V4"/><path d="M4 4c6-4 10 4 16 0v12c-6 4-10-4-16 0"/>',
       calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
       key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
       clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
@@ -618,6 +622,92 @@
       '<div class="er-meta"><strong>' + E(title) + '</strong><small>' + E(sub) + '</small></div>' +
       '<div class="econ-tone-controls"><select class="econ-tone-select" data-tone-kind="' + E(kind) + '" aria-label="' + E(title) + '">' + opts + '</select>' +
       '<button class="econ-btn" type="button" data-tone-preview="' + E(kind) + '">Preview</button></div></div>';
+  }
+  function wallpaperRow(kind, title, sub) {
+    var current = '';
+    try { current = LS.get('econ-wallpaper-' + kind, 'default'); } catch (_) { current = 'default'; }
+    var names = {
+      default: 'Default',
+      midnight: 'Midnight',
+      ocean: 'Ocean',
+      forest: 'Forest',
+      sunset: 'Sunset',
+      lavender: 'Lavender',
+      sand: 'Sand',
+      doodle: 'WhatsApp-style doodles',
+      doodleLight: 'Light doodles',
+      doodleNature: 'Nature doodles'
+    };
+    var hasCustom = false;
+    try { hasCustom = !!localStorage.getItem('econ-wallpaper-custom-' + kind); } catch (_) {}
+    if (hasCustom) names.custom = 'My gallery photo';
+    var opts = Object.keys(names).map(function (id) {
+      return '<option value="' + E(id) + '"' + (id === current ? ' selected' : '') + '>' + E(names[id]) + '</option>';
+    }).join('');
+    var customLabel = kind === 'group' ? 'Choose group photo' : 'Choose chat photo';
+    return '<div class="econ-row econ-wallpaper-row"><div class="er-icon">' + ico('palette') + '</div>' +
+      '<div class="er-meta"><strong>' + E(title) + '</strong><small>' + E(sub) + '</small></div>' +
+      '<div class="econ-wallpaper-controls"><select class="econ-tone-select" data-wallpaper-kind="' + E(kind) + '" aria-label="' + E(title) + '">' + opts + '</select>' +
+      '<label class="econ-btn econ-wallpaper-upload">' + E(customLabel) + '<input type="file" accept="image/*" data-wallpaper-upload="' + E(kind) + '" hidden></label></div></div>';
+  }
+  function openComplaintForm() {
+    var profile = P() || {};
+    var existing = $('econComplaintBackdrop');
+    if (existing) existing.remove();
+    var backdrop = document.createElement('div');
+    backdrop.id = 'econComplaintBackdrop';
+    backdrop.className = 'modal-backdrop econ-complaint-backdrop';
+    backdrop.innerHTML =
+      '<section class="modal econ-complaint-modal" role="dialog" aria-modal="true" aria-labelledby="econComplaintTitle">' +
+        '<header class="modal-head"><div><h2 id="econComplaintTitle">Send a complaint</h2><p class="econ-complaint-intro">Describe what happened and our support team can follow up.</p></div>' +
+          '<button class="close" type="button" data-complaint-close aria-label="Close">×</button></header>' +
+        '<form class="econ-complaint-form">' +
+          '<label class="econ-complaint-field"><span>What is this about?</span><select name="category" required>' +
+            '<option value="Technical issue">Technical issue</option><option value="Account access">Account access</option>' +
+            '<option value="Privacy concern">Privacy concern</option><option value="Safety concern">Safety concern</option>' +
+            '<option value="Other complaint">Other</option></select></label>' +
+          '<label class="econ-complaint-field"><span>Your Gmail address (sender)</span><input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@gmail.com"></label>' +
+          '<label class="econ-complaint-field"><span>Complaint details</span><textarea name="details" required maxlength="3000" rows="6" placeholder="Please describe the issue, including what you expected and what happened."></textarea></label>' +
+          '<p class="econ-complaint-note">This opens a Gmail draft addressed to E-CON support. Enter the Gmail account you want to send from above, then check the From account in Gmail and press Send. You can edit the draft before sending.</p>' +
+          '<div class="econ-complaint-actions"><button class="econ-btn" type="button" data-complaint-close>Cancel</button><button class="econ-btn primary" type="submit">Continue to Gmail</button></div>' +
+        '</form>' +
+      '</section>';
+    document.body.appendChild(backdrop);
+    backdrop.querySelectorAll('[data-complaint-close]').forEach(function (button) {
+      button.addEventListener('click', function () { backdrop.remove(); });
+    });
+    backdrop.addEventListener('click', function (event) {
+      if (event.target === backdrop) backdrop.remove();
+    });
+    backdrop.querySelector('.econ-complaint-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      var form = event.currentTarget;
+      if (!form.reportValidity()) return;
+      var formData = new FormData(form);
+      var category = String(formData.get('category') || '').trim();
+      var email = String(formData.get('email') || '').trim();
+      var details = String(formData.get('details') || '').trim();
+      if (!details) {
+        form.querySelector('[name="details"]').setCustomValidity('Please describe your complaint.');
+        form.reportValidity();
+        form.querySelector('[name="details"]').setCustomValidity('');
+        return;
+      }
+      var subject = 'E-CON complaint: ' + category;
+      var body = [
+        'Complaint details:',
+        details,
+        '',
+        'Sender / reply email: ' + email,
+        'E-CON username: ' + (profile.username ? '@' + profile.username : 'Not available'),
+        'App version: ' + APP_VERSION,
+        '',
+        'You can edit or remove these account details before sending.'
+      ].join('\n');
+      var params = new URLSearchParams({ view: 'cm', fs: '1', to: 'ojoenocholuwapelumi@gmail.com', su: subject, body: body });
+      window.location.href = 'https://mail.google.com/mail/?' + params.toString();
+    });
+    backdrop.querySelector('[name="details"]').focus();
   }
   function bindSettings(page) {
     page.querySelectorAll('[data-toggle-pref]').forEach(function (btn) {
@@ -659,6 +749,62 @@
         W.econSounds.preview(btn.dataset.tonePreview, sel ? sel.value : undefined);
       });
     });
+    page.querySelectorAll('[data-wallpaper-kind]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        setPref('econ-wallpaper-' + sel.dataset.wallpaperKind, sel.value);
+        if (typeof W.econApplyChatWallpaper === 'function') {
+          var kind = typeof W.econActiveChatKind === 'function' ? W.econActiveChatKind() : null;
+          if (!kind || kind === sel.dataset.wallpaperKind) W.econApplyChatWallpaper(sel.dataset.wallpaperKind);
+        }
+        toast((sel.dataset.wallpaperKind === 'group' ? 'Group' : 'Chat') + ' wallpaper updated.');
+      });
+    });
+    page.querySelectorAll('[data-wallpaper-upload]').forEach(function (input) {
+      input.addEventListener('change', function () {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        if (!/^image\//.test(file.type)) { toast('Choose an image from your gallery.'); input.value=''; return; }
+        if (file.size > 20 * 1024 * 1024) { toast('Choose an image smaller than 20 MB.'); input.value=''; return; }
+        var kind = input.dataset.wallpaperUpload;
+        var reader = new FileReader();
+        reader.onload = function () {
+          var image = new Image();
+          image.onload = function () {
+            var max = 1400;
+            var scale = Math.min(1, max / Math.max(image.width, image.height));
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(image.width * scale));
+            canvas.height = Math.max(1, Math.round(image.height * scale));
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            try {
+              localStorage.setItem('econ-wallpaper-custom-' + kind, dataUrl);
+              setPref('econ-wallpaper-' + kind, 'custom');
+              var sel = page.querySelector('[data-wallpaper-kind="' + kind + '"]');
+              if (sel) {
+                if (!sel.querySelector('option[value="custom"]')) {
+                  var option = document.createElement('option');
+                  option.value = 'custom';
+                  option.textContent = 'My gallery photo';
+                  sel.appendChild(option);
+                }
+                sel.value = 'custom';
+              }
+              if (typeof W.econApplyChatWallpaper === 'function') W.econApplyChatWallpaper(kind);
+              toast((kind === 'group' ? 'Group' : 'Chat') + ' gallery photo updated.');
+            } catch (_) {
+              toast('This photo is too large to save on the device.');
+            }
+            input.value = '';
+          };
+          image.onerror = function () { toast('Could not read that image.'); input.value=''; };
+          image.src = String(reader.result);
+        };
+        reader.onerror = function () { toast('Could not read that image.'); input.value=''; };
+        reader.readAsDataURL(file);
+      });
+    });
     page.querySelector('[data-settings-sound]') && page.querySelector('[data-settings-sound]').addEventListener('click', function () {
       toast('E-CON has no in-app message sounds. Alerts use your browser/phone notification settings — enable Phone notifications above to hear them.');
     });
@@ -681,6 +827,7 @@
     page.querySelector('[data-settings-offline-help]') && page.querySelector('[data-settings-offline-help]').addEventListener('click', function () {
       toast('Offline mode keeps the app shell available. Messages are only sent when a connection is confirmed.');
     });
+    page.querySelector('[data-settings-complaint]') && page.querySelector('[data-settings-complaint]').addEventListener('click', openComplaintForm);
     page.querySelector('[data-settings-logout]') && page.querySelector('[data-settings-logout]').addEventListener('click', function () {
       var b = $('logout'); if (b) b.click();
     });
