@@ -270,6 +270,7 @@
         '<button type="button" data-view="chats" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.9-.9L3 21l1.9-5.1a8.4 8.4 0 0 1-.9-3.9A8.5 8.5 0 0 1 12.5 3 8.5 8.5 0 0 1 21 11.5Z"/></svg><span>Chats</span></button>' +
         '<button type="button" data-view="groups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Groups</span></button>' +
         '<button type="button" data-view="community"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 19V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><path d="M14 3v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg><span>Community</span></button>' +
+        '<button type="button" data-view="calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.15 12.81 19.79 19.79 0 0 1 1.08 4.16 2 2 0 0 1 3.06 2h3a2 2 0 0 1 2 1.72c.13 1 .37 1.98.72 2.92a2 2 0 0 1-.45 2.11L7.09 10a16 16 0 0 0 6.91 6.91l1.27-1.27a2 2 0 0 1 2.11-.45c.94.35 1.92.59 2.92.72A2 2 0 0 1 22 17.92z"/></svg><span>Calls</span></button>' +
         '<button type="button" data-view="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span>Profile</span></button>' +
       '</div>';
     var app = $('app');
@@ -285,6 +286,7 @@
       if (view === 'chats') $('navChats').click();
       if (view === 'groups') $('navGroups').click();
       if (view === 'community') $('navCommunity').click();
+      if (view === 'calls') $('navCalls').click();
       var appEl = $('app');
       if (appEl) appEl.classList.remove('mobile-chat');
     });
@@ -307,6 +309,17 @@
     document.querySelectorAll('#econBottomNav button[data-view]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.view === view);
     });
+  }
+  function setRailActive(id) {
+    document.querySelectorAll('#sidebar .rail-link').forEach(function (b) {
+      b.classList.toggle('active', b.id === id);
+    });
+  }
+  function visibleRailId() {
+    if ($('communityHub') && !$('communityHub').classList.contains('hidden')) return 'navCommunity';
+    if ($('callsHub') && !$('callsHub').classList.contains('hidden')) return 'navCalls';
+    if ($('groupHub') && !$('groupHub').classList.contains('hidden')) return 'navGroups';
+    return 'navChats';
   }
 
   /* ---------------------------------------------------------------
@@ -374,13 +387,14 @@
     if (route.name === 'app') {
       closeAllPages();
       if (app.classList.contains('mobile-chat') && !W.activeId) app.classList.remove('mobile-chat');
+      if ($('settingsBtn') && $('settingsBtn').classList.contains('active')) setRailActive(visibleRailId());
       setBottomActive('chats');
       return;
     }
     var chat = $('chat');
     if (chat && W.innerWidth <= 860) app.classList.add('mobile-chat');
     if (route.name === 'profile') { renderProfile(); setBottomActive('profile'); }
-    if (route.name === 'settings') { renderSettings(); setBottomActive('profile'); }
+    if (route.name === 'settings') { renderSettings(); setBottomActive('profile'); setRailActive('settingsBtn'); }
     if (route.name === 'group') { renderGroup(route.id); setBottomActive('groups'); }
   }
   W.addEventListener('hashchange', applyRoute);
@@ -521,7 +535,12 @@
       '<div class="econ-section-title">' + ico('bell') + 'Notifications</div>' +
       '<div class="econ-rows">' +
         rowAction('bell', 'Phone notifications', 'Enable push alerts for new messages.', 'Enable', 'data-settings-push') +
-        rowAction('volume', 'Message sounds', 'Alert sounds come from your phone/browser notification settings.', 'Info', 'data-settings-sound') +
+        rowAction('volume', 'Sound settings', 'Choose from 10 message tones and 10 call ringtones.', 'Choose', 'data-scroll="sounds"') +
+      '</div>' +
+      '<div class="econ-section-title" id="econSoundAnchor">' + ico('volume') + 'Sounds</div>' +
+      '<div class="econ-rows">' +
+        toneRow('message', 'Message tone', 'Plays for incoming and outgoing messages.') +
+        toneRow('call', 'Call ringtone', 'Plays for incoming calls and outgoing ringback.') +
       '</div>' +
       '<div class="econ-section-title">' + ico('palette') + 'Appearance</div>' +
       '<div class="econ-rows">' +
@@ -587,6 +606,19 @@
     return '<div class="econ-row"><div class="er-icon">' + ico(icon) + '</div><div class="er-meta"><strong>' + E(title) + '</strong><small>' + E(sub) + '</small></div>' +
       '<button class="econ-toggle' + (on ? ' on' : '') + '" type="button" role="switch" aria-pressed="' + (on ? 'true' : 'false') + '" data-toggle-pref="' + E(prefKey) + '" aria-label="' + E(title) + '"></button></div>';
   }
+  function toneRow(kind, title, sub) {
+    var sounds = W.econSounds;
+    var list = sounds && typeof sounds.list === 'function' ? sounds.list(kind) : [];
+    var current = sounds && typeof sounds.get === 'function' ? sounds.get(kind) : '';
+    var opts = list.map(function (t) {
+      return '<option value="' + E(t.id) + '"' + (t.id === current ? ' selected' : '') + '>' + E(t.name) + '</option>';
+    }).join('');
+    if (!opts) opts = '<option value="">Default tone</option>';
+    return '<div class="econ-row econ-tone-row"><div class="er-icon">' + ico(kind === 'call' ? 'bell' : 'volume') + '</div>' +
+      '<div class="er-meta"><strong>' + E(title) + '</strong><small>' + E(sub) + '</small></div>' +
+      '<div class="econ-tone-controls"><select class="econ-tone-select" data-tone-kind="' + E(kind) + '" aria-label="' + E(title) + '">' + opts + '</select>' +
+      '<button class="econ-btn" type="button" data-tone-preview="' + E(kind) + '">Preview</button></div></div>';
+  }
   function bindSettings(page) {
     page.querySelectorAll('[data-toggle-pref]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -610,6 +642,23 @@
     page.querySelector('[data-settings-push]') && page.querySelector('[data-settings-push]').addEventListener('click', function () {
       var b = $('pushEnableBtn'); if (b) b.click(); else toast('Push is not available in this browser.');
     });
+    page.querySelectorAll('[data-tone-kind]').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        if (!W.econSounds) return;
+        W.econSounds.set(sel.dataset.toneKind, sel.value);
+        if (W.econSounds.unlock) W.econSounds.unlock();
+        W.econSounds.preview(sel.dataset.toneKind, sel.value);
+        toast((sel.dataset.toneKind === 'call' ? 'Ringtone' : 'Message tone') + ' updated.');
+      });
+    });
+    page.querySelectorAll('[data-tone-preview]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!W.econSounds) { toast('Tone preview is unavailable in this browser.'); return; }
+        var sel = page.querySelector('[data-tone-kind="' + btn.dataset.tonePreview + '"]');
+        if (W.econSounds.unlock) W.econSounds.unlock();
+        W.econSounds.preview(btn.dataset.tonePreview, sel ? sel.value : undefined);
+      });
+    });
     page.querySelector('[data-settings-sound]') && page.querySelector('[data-settings-sound]').addEventListener('click', function () {
       toast('E-CON has no in-app message sounds. Alerts use your browser/phone notification settings — enable Phone notifications above to hear them.');
     });
@@ -626,6 +675,7 @@
       var b = $('shareBtn'); if (b) b.click();
     });
     page.querySelector('[data-settings-install]') && page.querySelector('[data-settings-install]').addEventListener('click', function () {
+      if (window.econInstallApp) { window.econInstallApp(); return; }
       var b = $('installAppBtn'); if (b) b.click();
     });
     page.querySelector('[data-settings-offline-help]') && page.querySelector('[data-settings-offline-help]').addEventListener('click', function () {
@@ -637,7 +687,7 @@
     page.querySelector('[data-usage-refresh]') && page.querySelector('[data-usage-refresh]').addEventListener('click', renderUsage);
     page.querySelectorAll('[data-scroll]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var a = $('econPrivacyAnchor'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        var a = $(b.dataset.scroll === 'sounds' ? 'econSoundAnchor' : 'econPrivacyAnchor'); if (a) a.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });
   }
@@ -921,6 +971,7 @@
     var content = $('infoContent');
     if (!content || content._econGroupBtn) return;
     content._econGroupBtn = true;
+    if ($('infoGroupPageBtn')) return;
     var section = content.querySelector('.info-section');
     if (!section) return;
     var btn = document.createElement('button');
@@ -1005,6 +1056,7 @@
         el.innerHTML = map[id] + '<span>' + E(el.textContent.trim()) + '</span>';
       }
     });
+    if (window.econRefreshInstallButton) window.econRefreshInstallButton();
   }
 
   /* ---------------------------------------------------------------

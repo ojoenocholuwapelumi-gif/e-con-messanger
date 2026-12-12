@@ -9,7 +9,8 @@
 --
 -- WHAT IT CONTAINS
 --   profiles, conversations, conversation_members, messages,
---   message_reactions, friend_requests, community_posts, notifications,
+--   message_reactions, friend_requests, community_posts,
+--   community_comments, community_reactions, notifications,
 --   user_presence, push_subscriptions, stories, story_views, user_blocks,
 --   communities + community_members (multi-community spaces; the current UI
 --   uses the global community_posts feed — these tables are ready for a
@@ -143,6 +144,23 @@ create table if not exists public.community_posts (
   updated_at      timestamptz not null default now()
 );
 
+create table if not exists public.community_comments (
+  id         uuid primary key default gen_random_uuid(),
+  post_id    uuid not null references public.community_posts (id) on delete cascade,
+  parent_id  uuid references public.community_comments (id) on delete cascade,
+  author_id  uuid not null references auth.users (id) on delete cascade,
+  body       text not null check (char_length(body) between 1 and 2000),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.community_reactions (
+  post_id    uuid not null references public.community_posts (id) on delete cascade,
+  user_id    uuid not null references auth.users (id) on delete cascade,
+  emoji      text not null,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id, emoji)
+);
+
 create table if not exists public.notifications (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users (id) on delete cascade,
@@ -226,6 +244,24 @@ alter table public.community_posts
   add column if not exists attachment_mime text,
   add column if not exists attachment_size bigint,
   add column if not exists updated_at timestamptz not null default now();
+
+alter table public.community_comments
+  add column if not exists parent_id uuid references public.community_comments (id) on delete cascade;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'community_comments_parent_id_fkey'
+      and conrelid = 'public.community_comments'::regclass
+  ) then
+    alter table public.community_comments
+      add constraint community_comments_parent_id_fkey
+      foreign key (parent_id) references public.community_comments (id) on delete cascade;
+  end if;
+exception when others then
+  raise notice 'community_comments parent constraint skipped: %', sqlerrm;
+end $$;
 
 alter table public.notifications
   add column if not exists type text,
@@ -437,6 +473,12 @@ create index if not exists friend_requests_sender_idx
   on public.friend_requests (sender_id, status);
 create index if not exists community_posts_created_idx
   on public.community_posts (created_at desc);
+create index if not exists community_comments_post_idx
+  on public.community_comments (post_id, created_at);
+create index if not exists community_comments_parent_idx
+  on public.community_comments (parent_id, created_at);
+create index if not exists community_reactions_post_idx
+  on public.community_reactions (post_id);
 create index if not exists notifications_user_unread_idx
   on public.notifications (user_id, is_read, created_at desc);
 create index if not exists push_subscriptions_user_idx
@@ -607,6 +649,8 @@ alter table public.friend_requests enable row level security;
 alter table public.communities enable row level security;
 alter table public.community_members enable row level security;
 alter table public.community_posts enable row level security;
+alter table public.community_comments enable row level security;
+alter table public.community_reactions enable row level security;
 alter table public.notifications enable row level security;
 alter table public.user_presence enable row level security;
 alter table public.push_subscriptions enable row level security;
@@ -667,7 +711,7 @@ create policy conversation_members_delete on public.conversation_members
          or public.is_group_admin(conversation_id, auth.uid()));
 
 -- messages: members only; send as self; blocked DM partners cannot post;
--- edit/delete only your own.
+-- edit your own; delete your own, or any message as a group admin.
 drop policy if exists messages_select on public.messages;
 create policy messages_select on public.messages
   for select to authenticated
@@ -684,7 +728,9 @@ create policy messages_update on public.messages
   using (sender_id = auth.uid()) with check (sender_id = auth.uid());
 drop policy if exists messages_delete on public.messages;
 create policy messages_delete on public.messages
-  for delete to authenticated using (sender_id = auth.uid());
+  for delete to authenticated
+  using (sender_id = auth.uid()
+         or public.is_group_admin(conversation_id, auth.uid()));
 
 -- message_reactions: members of the conversation, only as yourself.
 drop policy if exists message_reactions_select on public.message_reactions;
@@ -772,6 +818,28 @@ create policy community_posts_update on public.community_posts
 drop policy if exists community_posts_delete on public.community_posts;
 create policy community_posts_delete on public.community_posts
   for delete to authenticated using (author_id = auth.uid());
+
+-- community_comments: signed-in members read all, write/delete their own.
+drop policy if exists community_comments_select on public.community_comments;
+create policy community_comments_select on public.community_comments
+  for select to authenticated using (true);
+drop policy if exists community_comments_insert on public.community_comments;
+create policy community_comments_insert on public.community_comments
+  for insert to authenticated with check (author_id = auth.uid());
+drop policy if exists community_comments_delete on public.community_comments;
+create policy community_comments_delete on public.community_comments
+  for delete to authenticated using (author_id = auth.uid());
+
+-- community_reactions: signed-in members read all, react as themselves.
+drop policy if exists community_reactions_select on public.community_reactions;
+create policy community_reactions_select on public.community_reactions
+  for select to authenticated using (true);
+drop policy if exists community_reactions_insert on public.community_reactions;
+create policy community_reactions_insert on public.community_reactions
+  for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists community_reactions_delete on public.community_reactions;
+create policy community_reactions_delete on public.community_reactions
+  for delete to authenticated using (user_id = auth.uid());
 
 -- notifications: strictly your own inbox (created by the server with the
 -- service-role key, or by yourself in app flows).
@@ -1081,14 +1149,16 @@ alter table public.messages replica identity full;
 alter table public.friend_requests replica identity full;
 alter table public.notifications replica identity full;
 alter table public.community_posts replica identity full;
+alter table public.community_comments replica identity full;
+alter table public.community_reactions replica identity full;
 alter table public.message_reactions replica identity full;
 
 do $$
 declare
   t text;
   tables text[] := array['conversations','conversation_members','messages',
-    'message_reactions','friend_requests','community_posts','notifications',
-    'stories','user_presence'];
+    'message_reactions','friend_requests','community_posts','community_comments',
+    'community_reactions','notifications','stories','user_presence'];
 begin
   foreach t in array tables loop
     begin
