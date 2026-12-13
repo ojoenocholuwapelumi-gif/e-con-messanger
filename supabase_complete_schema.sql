@@ -1176,6 +1176,10 @@ grant select, insert, update, delete on table public.stories to authenticated;
 grant select, insert, update, delete on table public.story_views to authenticated;
 grant select, insert, delete on table public.user_blocks to authenticated;
 
+grant usage on schema public to service_role;
+grant select on table public.profiles, public.conversation_members to service_role;
+grant select, delete on table public.push_subscriptions to service_role;
+
 -- ----------------------------------------------------------------------------
 -- 7. Storage buckets + policies (object paths the app actually writes)
 --   avatars:    <user_id>/profile.<ext>            (public read, own write)
